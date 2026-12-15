@@ -67,6 +67,7 @@ module.exports = function features(h) {
       phone: l.phone || "", owner: l.owner_name || "", ownerId: l.owner_id,
       images: Array.from({ length: l.images || 0 }, (_, i) => `/api/media/${l.id}/${i}?v=${v}`),
       createdAt: l.created_at,
+      sold: !!l.sold, soldAt: l.sold_at || null,
       priceHistory: history.map((x) => ({ price: x.price, at: x.created_at })),
     };
     if (l.has_pano) out.pano = `/api/media/${l.id}/pano?v=${v}`;
@@ -220,6 +221,8 @@ module.exports = function features(h) {
       mods.forEach((m) => {
         const x = {};
         ["hidden", "featured", "verified"].forEach((k) => { if (m[k] != null) x[k] = !!m[k]; });
+        if (m.sold != null) x.sold = !!m.sold;
+        if (m.sold_at != null) x.soldAt = m.sold_at;
         moderation[m.listing_id] = x;
       });
       const byListing = {};
@@ -241,6 +244,7 @@ module.exports = function features(h) {
       const row = await store.insert("listings", {
         id, owner_id: me.id, owner_name: me.name, ...fields,
         images: images.length, has_pano: !!pano, media_v: Date.now().toString(36), video_url: videoUrl,
+        sold: false, sold_at: null,
         created_at: t, updated_at: t,
       });
       for (let i = 0; i < images.length; i++) await store.insert("listing_media", { listing_id: id, slot: String(i), ...images[i] });
@@ -254,8 +258,15 @@ module.exports = function features(h) {
     async "PATCH /api/listings/:id"({ req, body, store, params }) {
       const me = await requireUser(req, store);
       const l = await ownListing(store, me, params.id);
-      if (!("price" in body)) fail(400, "err_generic");
-      await changePrice(store, l, int(body.price, 1, 1e10, "err_required"));
+      const hasPrice = "price" in body;
+      const hasSold = typeof body.sold === "boolean";
+      if (!hasPrice && !hasSold) fail(400, "err_generic");
+      if (hasPrice) await changePrice(store, l, int(body.price, 1, 1e10, "err_required"));
+      if (hasSold) {
+        const t = now();
+        const soldAt = body.sold ? (l.sold ? l.sold_at : t) : null;
+        await store.update("listings", { id: l.id }, { sold: body.sold, sold_at: soldAt, updated_at: t });
+      }
       return { listing: await freshListing(store, l.id) };
     },
 
@@ -320,12 +331,28 @@ module.exports = function features(h) {
       const cur = (await store.get("moderation", { listing_id: params.id })) || {};
       const patch = {};
       ["hidden", "featured", "verified"].forEach((k) => { if (typeof body[k] === "boolean") patch[k] = body[k]; });
-      if (!Object.keys(patch).length) fail(400, "err_generic");
+      const hasSold = typeof body.sold === "boolean";
+      if (!Object.keys(patch).length && !hasSold) fail(400, "err_generic");
+      const nowT = now();
+      let modSold = cur.sold ?? null;
+      let modSoldAt = cur.sold_at ?? null;
+      if (hasSold) {
+        if (found.seed) {
+          modSold = body.sold;
+          modSoldAt = body.sold ? (cur.sold ? (cur.sold_at || nowT) : nowT) : null;
+        } else {
+          const l = found.listing;
+          const soldAt = body.sold ? (l.sold ? (l.sold_at || nowT) : nowT) : null;
+          await store.update("listings", { id: l.id }, { sold: body.sold, sold_at: soldAt, updated_at: nowT });
+        }
+      }
       await store.upsert("moderation", {
         listing_id: params.id,
         hidden: "hidden" in patch ? patch.hidden : cur.hidden ?? null,
         featured: "featured" in patch ? patch.featured : cur.featured ?? null,
         verified: "verified" in patch ? patch.verified : cur.verified ?? null,
+        sold: modSold,
+        sold_at: modSoldAt,
       });
       if (!found.seed) {
         const l = found.listing;

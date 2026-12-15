@@ -24,6 +24,86 @@ const CITY_CENTERS = {
 const MAP_CENTER = [31.2530, 32.2980];
 const MAP_ZOOM = 13;
 
+const SERVICE_TYPES = {
+  hospital:   { ar: "مستشفيات", en: "Hospitals", icon: "hospital" },
+  school:     { ar: "مدارس", en: "Schools", icon: "school" },
+  university: { ar: "جامعات", en: "Universities", icon: "graduation-cap" },
+  restaurant: { ar: "مطاعم", en: "Restaurants", icon: "utensils" },
+  highway:    { ar: "طرق سريعة", en: "Highways", icon: "route" },
+};
+
+const SERVICE_POIS = [
+  { id: "h1", type: "hospital", name: { ar: "مستشفى بورسعيد العام", en: "Port Said General Hospital" }, lat: 31.2608, lng: 32.3038 },
+  { id: "h2", type: "hospital", name: { ar: "مستشفى السلام", en: "Al Salam Hospital" }, lat: 31.2536, lng: 32.2892 },
+  { id: "h3", type: "hospital", name: { ar: "مستشفى بورفؤاد المركزي", en: "Port Fouad Central Hospital" }, lat: 31.2468, lng: 32.3215 },
+  { id: "h4", type: "hospital", name: { ar: "مستشفى النصر التخصصي", en: "El Nasr Specialized Hospital" }, lat: 31.2480, lng: 32.2795 },
+  { id: "h5", type: "hospital", name: { ar: "مستشفى الأميري", en: "El Amiri Hospital" }, lat: 31.2565, lng: 32.2960 },
+  { id: "sc1", type: "school", name: { ar: "مدرسة بورسعيد الثانوية", en: "Port Said Secondary School" }, lat: 31.2582, lng: 32.3025 },
+  { id: "sc2", type: "school", name: { ar: "مدرسة النصر الرسمية للغات", en: "El Nasr Official Language School" }, lat: 31.2648, lng: 32.2995 },
+  { id: "sc3", type: "school", name: { ar: "مدرسة الزهور للغات", en: "Zohour Language School" }, lat: 31.2460, lng: 32.2805 },
+  { id: "sc4", type: "school", name: { ar: "مدرسة المناخ الابتدائية", en: "Al Manakh Primary School" }, lat: 31.2522, lng: 32.2878 },
+  { id: "sc5", type: "school", name: { ar: "مدرسة بورفؤاد الثانوية", en: "Port Fouad Secondary School" }, lat: 31.2482, lng: 32.3238 },
+  { id: "sc6", type: "school", name: { ar: "مدرسة السلام الابتدائية", en: "El Salam Primary School" }, lat: 31.2235, lng: 32.2920 },
+  { id: "u1", type: "university", name: { ar: "جامعة بورسعيد", en: "Port Said University" }, lat: 31.2435, lng: 32.3055 },
+  { id: "u2", type: "university", name: { ar: "كلية الهندسة", en: "Faculty of Engineering" }, lat: 31.2445, lng: 32.3068 },
+  { id: "u3", type: "university", name: { ar: "كلية التجارة", en: "Faculty of Commerce" }, lat: 31.2495, lng: 32.2945 },
+  { id: "u4", type: "university", name: { ar: "كلية الطب", en: "Faculty of Medicine" }, lat: 31.2600, lng: 32.3050 },
+  { id: "u5", type: "university", name: { ar: "المعهد العالي للهندسة والتكنولوجيا", en: "Higher Technological Institute" }, lat: 31.2465, lng: 32.2830 },
+  { id: "r1", type: "restaurant", name: { ar: "مطعم البرج للأسماك", en: "El Borg Fish Restaurant" }, lat: 31.2628, lng: 32.3025 },
+  { id: "r2", type: "restaurant", name: { ar: "مطاعم الكورنيش للأسماك", en: "El Corniche Seafood" }, lat: 31.2670, lng: 32.3002 },
+  { id: "r3", type: "restaurant", name: { ar: "مشويات أبو أشرف", en: "Abu Ashraf Grill" }, lat: 31.2572, lng: 32.2960 },
+  { id: "r4", type: "restaurant", name: { ar: "مطعم المشربية", en: "Al Mashrabiya Restaurant" }, lat: 31.2525, lng: 32.2885 },
+  { id: "r5", type: "restaurant", name: { ar: "سوق السمك بورفؤاد", en: "Port Fouad Fish Market" }, lat: 31.2495, lng: 32.3228 },
+  { id: "r6", type: "restaurant", name: { ar: "كافيتريا النصر", en: "El Nasr Cafeteria" }, lat: 31.2408, lng: 32.2865 },
+  { id: "hw1", type: "highway", name: { ar: "الطريق الدائري", en: "Port Said Ring Road" }, lat: 31.2265, lng: 32.2925 },
+  { id: "hw2", type: "highway", name: { ar: "كورنيش بورسعيد", en: "Port Said Corniche" }, lat: 31.2668, lng: 32.3005 },
+  { id: "hw3", type: "highway", name: { ar: "محور 23 يوليو", en: "23rd of July Axis" }, lat: 31.2605, lng: 32.3078 },
+  { id: "hw4", type: "highway", name: { ar: "طريق بورسعيد دمياط", en: "Port Said–Damietta Road" }, lat: 31.2360, lng: 32.3185 },
+  { id: "hw5", type: "highway", name: { ar: "طريق قناة السويس", en: "Suez Canal Road" }, lat: 31.2420, lng: 32.3120 },
+  { id: "hw6", type: "highway", name: { ar: "محور السلام", en: "El Salam Axis" }, lat: 31.2205, lng: 32.2870 },
+];
+
+function serviceTypeName(type) { return SERVICE_TYPES[type] ? loc(SERVICE_TYPES[type]) : type; }
+
+const ServiceInsights = {
+  MAX_KM: 5,
+  distanceKm(a, b) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(b[0] - a[0]);
+    const dLng = toRad(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
+    return (2 * R * Math.asin(Math.sqrt(h))) / 1000;
+  },
+  nearestService(coords, type) {
+    let best = null;
+    SERVICE_POIS.forEach((poi) => {
+      if (poi.type !== type) return;
+      const km = this.distanceKm(coords, [poi.lat, poi.lng]);
+      if (!best || km < best.km) best = { poi, km };
+    });
+    return best;
+  },
+  nearestServices(coords) {
+    if (!coords) return [];
+    return Object.keys(SERVICE_TYPES).map((type) => {
+      const best = this.nearestService(coords, type);
+      return { type, poi: best ? best.poi : null, km: best ? best.km : null };
+    });
+  },
+  serviceScore(coords) {
+    if (!coords) return 0;
+    const list = this.nearestServices(coords);
+    const sum = list.reduce((acc, x) => acc + (x.km == null ? 0 : Math.max(0, 1 - x.km / this.MAX_KM)), 0);
+    return Math.round((sum / list.length) * 100);
+  },
+  formatDistance(km) {
+    if (km == null) return "";
+    if (km < 1) return t("distance_m", { v: Math.round(km * 1000) });
+    return t("distance_km", { v: (Math.round(km * 10) / 10).toLocaleString("en-US") });
+  },
+};
+
 const USER_AREAS = { ...CITIES, outside: { ar: "خارج بورسعيد", en: "Outside Port Said" } };
 
 const TYPES = {
@@ -173,19 +253,34 @@ const SEED_LISTINGS = [
 
   const PH = {
     villa: ["1613490493576-7fde63acd811", "1600596542815-ffad4c1539a9", "1580587771525-78b9dba3b914", "1564013799919-ab600027ffc6", "1570129477492-45c003edd2be", "1568605114967-8130f3a36994", "1600566753190-17f0baa2a6c3", "1600047509807-ba8f99d2cdde", "1605276374104-dee2a0ed3cd6", "1583608205776-bfd35f0d9f83", "1576941089067-2de3c901e126", "1416331108676-a22ccb276e35", "1628624747186-a941c476b7ef", "1600607688969-a5bfcd646154"],
-    modern: ["1600585154340-be6161a56a0c", "1600573472550-8090b5e0745e", "1600585154526-990dced4db0d", "1600563438938-a9a27216b4f5", "1600047509807-ba8f99d2cdde", "1600566753190-17f0baa2a6c3"],
-    pool: ["1512917774080-9991f1c4c750", "1599809275671-b5942cabc7a2", "1613977257363-707ba9348227", "1602343168117-bb8ffe3e2e9f", "1566073771259-6a8506099945", "1571896349842-33c89424de2d", "1582268611958-ebfd161ef9cf"],
-    interior: ["1502672260266-1c1ef2d93688", "1522708323590-d24dbb6b0267", "1560448204-e02f11c3d0e2", "1600607687939-ce8a6c25118c", "1545324418-cc1a3fa10c00", "1600210492486-724fe5c67fb0", "1493809842364-78817add7ffb", "1484154218962-a197022b5858", "1505691938895-1758d7feb511", "1524758631624-e2822e304c36", "1512918728675-ed5a9ecdebfd", "1554995207-c18c203602cb", "1586023492125-27b2c045efd7", "1560185007-cde436f6a4d0", "1560185893-a55cbc8c57e8", "1595526114035-0d45ed16cfbf", "1611892440504-42a792e24d32", "1600210491892-03d54c0aaf87", "1600566752355-35792bedcfea"],
-    office: ["1497366216548-37526070297c", "1497366811353-6870744d04b2", "1497215728101-856f4ea42174", "1504384308090-c894fdcc538d", "1462826303086-329426d1aef5"],
+    ordinaryHomes: ["1494526585095-c41746248156", "1574362848149-11496d93a7c7", "1503387762-592deb58ef4e", "1487958449943-2429e8be8625"],
+    ordinaryBuildings: ["1460317442991-0ec209397118", "1515263487990-61b07816b324", "1503387762-592deb58ef4e", "1487958449943-2429e8be8625", "1494526585095-c41746248156"],
+    modern: ["1600585154340-be6161a56a0c", "1600573472550-8090b5e0745e", "1600585154526-990dced4db0d", "1600047509807-ba8f99d2cdde", "1600566753190-17f0baa2a6c3"],
+    pool: ["1512917774080-9991f1c4c750", "1613977257363-707ba9348227", "1566073771259-6a8506099945", "1571896349842-33c89424de2d", "1582268611958-ebfd161ef9cf"],
+    modest: ["1518005020951-eccb494ad742", "1486325212027-8081e485255e", "1586023492125-27b2c045efd7", "1554995207-c18c203602cb", "1560185007-cde436f6a4d0", "1560185893-a55cbc8c57e8", "1524758631624-e2822e304c36", "1493809842364-78817add7ffb", "1560448204-e02f11c3d0e2"],
+    interior: ["1502672260266-1c1ef2d93688", "1522708323590-d24dbb6b0267", "1560448204-e02f11c3d0e2", "1600607687939-ce8a6c25118c", "1545324418-cc1a3fa10c00", "1600210492486-724fe5c67fb0", "1493809842364-78817add7ffb", "1505691938895-1758d7feb511", "1524758631624-e2822e304c36", "1512918728675-ed5a9ecdebfd", "1554995207-c18c203602cb", "1586023492125-27b2c045efd7", "1560185007-cde436f6a4d0", "1560185893-a55cbc8c57e8", "1611892440504-42a792e24d32", "1600210491892-03d54c0aaf87", "1600566752355-35792bedcfea"],
+    office: ["1497366216548-37526070297c", "1497366811353-6870744d04b2", "1497215728101-856f4ea42174", "1504384308090-c894fdcc538d", "1462826303086-329426d1aef5", "1486406146926-c627a92ad1ab"],
     land: ["1500382017468-9049fed747ef"],
   };
   const photos = (type) => {
     const set = {
-      apartment: () => pickN(PH.interior, 3),
-      villa: () => [pick(PH.villa), ...pickN(PH.interior, 2)],
-      duplex: () => [pick(PH.modern), ...pickN(PH.interior, 2)],
-      chalet: () => [pick(PH.pool), ...pickN(PH.interior, 1)],
-      office: () => pickN(PH.office, 2),
+      apartment: () => {
+        const cover = rnd() < 0.45 ? pick(PH.ordinaryBuildings) : pick(PH.modest);
+        return [cover, ...pickN(PH.modest, 2)];
+      },
+      villa: () => {
+        const cover = rnd() < 0.5 ? pick(PH.ordinaryHomes) : pick(PH.villa);
+        return [cover, ...pickN(rnd() < 0.5 ? PH.modest : PH.interior, 2)];
+      },
+      duplex: () => {
+        const cover = rnd() < 0.4 ? pick(PH.ordinaryHomes) : pick(PH.modern);
+        return [cover, ...pickN(PH.modest, 2)];
+      },
+      chalet: () => [pick(rnd() < 0.35 ? PH.ordinaryBuildings : PH.pool), ...pickN(PH.modest, 1)],
+      office: () => {
+        const cover = rnd() < 0.35 ? pick(PH.ordinaryBuildings) : pick(PH.office);
+        return [cover, pick(PH.office)];
+      },
       land: () => [PH.land[0]],
     }[type]();
     return set.map(img);
@@ -211,12 +306,14 @@ const SEED_LISTINGS = [
   };
 
   const FINISH = [
-    { ar: "سوبر لوكس", en: "super-lux", f: 1.12, w: 4 },
-    { ar: "الترا سوبر لوكس", en: "ultra super-lux", f: 1.25, w: 2 },
+    { ar: "سوبر لوكس", en: "super-lux", f: 1.12, w: 1.5 },
+    { ar: "الترا سوبر لوكس", en: "ultra super-lux", f: 1.25, w: 0.7 },
     { ar: "لوكس", en: "lux", f: 1.0, w: 2 },
-    { ar: "نص تشطيب", en: "semi-finished", f: 0.78, w: 1 },
+    { ar: "جيد جدًا", en: "very good", f: 0.9, w: 4 },
+    { ar: "متوسط", en: "average", f: 0.82, w: 4.5 },
+    { ar: "قديم ويحتاج تشطيب", en: "dated, needs finishing", f: 0.7, w: 2.3 },
   ];
-  const pickFinish = () => { const r = rnd() * 9; let acc = 0; for (const f of FINISH) { acc += f.w; if (r <= acc) return f; } return FINISH[0]; };
+  const pickFinish = () => { const total = FINISH.reduce((a, f) => a + f.w, 0); const r = rnd() * total; let acc = 0; for (const f of FINISH) { acc += f.w; if (r <= acc) return f; } return FINISH[0]; };
 
   const FLOORS = [["الأرضي", "ground"], ["الأول", "1st"], ["التاني", "2nd"], ["التالت", "3rd"], ["الرابع", "4th"], ["الخامس", "5th"], ["السادس", "6th"], ["السابع", "7th"], ["التامن", "8th"], ["التاسع", "9th"], ["العاشر", "10th"]];
 
@@ -395,7 +492,7 @@ const SEED_LISTINGS = [
     office: ["unfinished-office"],
   };
   const FIXED = { s1: "lythwood-lounge", s2: "relax-inn-seaview-suite", s3: "hotel-room", s4: "wooden-lounge", s5: "relax-inn-seaview-suite", s6: "unfinished-office", s7: "small-empty-house", s9: "entrance-hall" };
-  const TODAY = Date.UTC(2026, 10, 20);
+  const TODAY = Date.UTC(2026, 11, 15);
   const DAY = 864e5;
   const roundP = (v, purpose) => (purpose === "rent" ? Math.round(v / 500) * 500 : Math.round(v / (v > 5e6 ? 50000 : 10000)) * (v > 5e6 ? 50000 : 10000));
 
@@ -409,11 +506,14 @@ const SEED_LISTINGS = [
     const points = [{ at: start, price: l.price }];
     let price = l.price;
     const back = [];
+    const cityBias = { east: 0.35, portfouad: 0.3, arab: 0.12, zohour: -0.08, manakh: -0.12, dawahy: -0.16, west: -0.18, south: -0.2 }[l.city] || 0;
+    const upChance = Math.max(0.12, Math.min(0.78, 0.35 + cityBias));
+    const step = l.purpose === "rent" ? 500 : 10000;
     for (let i = 0; i < changes; i++) {
-      const r = rnd() < 0.3 ? 0.03 + rnd() * 0.07 : -(0.02 + rnd() * 0.08);
-      let next = roundP(price * (1 + r), l.purpose);
-      if (next === price) next = price + (r > 0 ? 1 : -1) * (l.purpose === "rent" ? 500 : 10000);
-      price = next;
+      const r = rnd() < upChance ? 0.025 + rnd() * 0.055 : -(0.02 + rnd() * 0.06);
+      const prev = roundP(price / (1 + r), l.purpose);
+      let next = prev === price ? price + (r > 0 ? -1 : 1) * step : prev;
+      price = Math.max(step, next);
       back.push(price);
     }
     if (changes) {
@@ -427,5 +527,17 @@ const SEED_LISTINGS = [
       points.push({ at: times[changes - 1], price: l.price });
     }
     l.priceHistory = points.map((p) => ({ price: p.price, at: new Date(p.at).toISOString() }));
+
+    if (typeof l.sold !== "boolean") {
+      const ageDays = Math.max(0, Math.floor((TODAY - listed) / DAY));
+      const chance = l.purpose === "rent" ? 0.1 : 0.22;
+      l.sold = ageDays >= 8 && rnd() < chance;
+      if (l.sold) {
+        const after = 4 + Math.floor(rnd() * Math.max(1, ageDays - 4));
+        l.soldAt = new Date(listed + Math.min(after, ageDays) * DAY).toISOString().slice(0, 10);
+      } else {
+        l.soldAt = null;
+      }
+    }
   });
 })();

@@ -36,6 +36,32 @@
 
     <section id="panel-overview">
       <div class="kpis" id="kpis"></div>
+      <div class="card admin-market-card">
+        <div class="dash-sec-head"><h2><span data-ico="chart"></span><span data-i18n="admin_market_title"></span></h2></div>
+        <div class="kpis market-kpis" id="marketKpis"></div>
+        <div class="dash-cols">
+          <div class="admin-market-block">
+            <h3 data-i18n="chart_price_change"></h3>
+            <p class="hint" data-i18n="chart_price_change_sub"></p>
+            <div id="priceChangeChart"></div>
+          </div>
+          <div class="admin-market-block">
+            <h3 data-i18n="best_districts_title"></h3>
+            <p class="hint" data-i18n="best_districts_sub"></p>
+            <div id="bestDistricts"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="market_table_title"></h3>
+        <div id="districtMarketTable"></div>
+        <p class="hint" id="stagnationNote"></p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="stagnant_title"></h3>
+        <p class="hint" id="stagnantSub"></p>
+        <div id="stagnantList"></div>
+      </div>
       <div class="dash-grid">
         <div class="card"><h3 data-i18n="chart_roles"></h3><div class="bars" id="chartRoles"></div></div>
         <div class="card"><h3 data-i18n="chart_purpose"></h3><div class="bars" id="chartPurpose"></div></div>

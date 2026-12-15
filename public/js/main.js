@@ -70,6 +70,13 @@ const ICONS = {
   success: LI("circle-check"),
   error: LI("circle-alert"),
   info: LI("info"),
+  hospital: LI("hospital"),
+  school: LI("school"),
+  university: LI("graduation-cap"),
+  restaurant: LI("utensils"),
+  highway: LI("route"),
+  clock: LI("clock"),
+  coins: LI("coins"),
   whatsapp: FA("fa-brands fa-whatsapp"),
   facebook: FA("fa-brands fa-facebook-f"),
   instagram: FA("fa-brands fa-instagram"),
@@ -360,19 +367,27 @@ const Moderation = {
   isFeatured(l) { return this._flag(l.id, "featured", l.featured); },
   async set(id, patch) {
     await Api.call("PATCH", `/api/admin/moderation/${encodeURIComponent(id)}`, patch);
-    this.map[id] = { ...(this.map[id] || {}), ...patch };
+    const next = { ...patch };
+    if ("sold" in next) next.soldAt = next.sold ? new Date().toISOString() : null;
+    this.map[id] = { ...(this.map[id] || {}), ...next };
     saveCache("aqarak_moderation_cache", this.map);
     emit("listings:changed");
   },
   setHidden(id, on) { return this.set(id, { hidden: !!on }); },
   setFeatured(id, on) { return this.set(id, { featured: !!on }); },
   setVerified(id, on) { return this.set(id, { verified: !!on }); },
+  setSold(id, on) { return this.set(id, { sold: !!on }); },
 };
 
 const Listings = {
   server: Store.get("aqarak_listings_cache", []),
   user() { return this.server; },
-  everything() { return [...this.server, ...SEED_LISTINGS]; },
+  _merged(l) {
+    const m = Moderation.map[l.id];
+    if (!m || !("sold" in m)) return l;
+    return { ...l, sold: !!m.sold, soldAt: m.sold ? (m.soldAt || l.soldAt || null) : null };
+  },
+  everything() { return [...this.server, ...SEED_LISTINGS].map((l) => this._merged(l)); },
   all() { return this.everything().filter((l) => !Moderation.isHidden(l.id)); },
   get(id) { return this.everything().find((l) => l.id === id) || null; },
   isSeed(id) { return SEED_LISTINGS.some((l) => l.id === id); },
@@ -410,10 +425,310 @@ const Listings = {
     this._store();
     return listing;
   },
+  async setSold(id, sold) {
+    if (this.isSeed(id)) {
+      await Moderation.setSold(id, sold);
+      return this.get(id);
+    }
+    const { listing } = await Api.call("PATCH", `/api/listings/${encodeURIComponent(id)}`, { sold: !!sold });
+    this.server = this.server.map((l) => (l.id === id ? listing : l));
+    this._store();
+    return listing;
+  },
   async remove(id) {
     await Api.call("DELETE", `/api/listings/${encodeURIComponent(id)}`, {});
     this.server = this.server.filter((l) => l.id !== id);
     this._store();
+  },
+};
+
+const ListingInsights = {
+  DAY: 864e5,
+  STAGNANT_DAYS: 60,
+  start(l) {
+    const t = new Date(l && l.createdAt).getTime();
+    return Number.isFinite(t) ? t : Date.now();
+  },
+  end(l, now = Date.now()) {
+    if (l && l.sold && l.soldAt) {
+      const t = new Date(l.soldAt).getTime();
+      if (Number.isFinite(t)) return t;
+    }
+    return now;
+  },
+  daysListed(l, now = Date.now()) {
+    return Math.max(0, Math.floor((this.end(l, now) - this.start(l)) / this.DAY));
+  },
+  isStagnant(l, now = Date.now()) {
+    return !!l && !l.sold && this.daysListed(l, now) >= this.STAGNANT_DAYS;
+  },
+  history(l) {
+    return (l && l.priceHistory || []).filter((p) => p && p.price > 0 && p.at)
+      .slice().sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  },
+  pctChange(l) {
+    const pts = this.history(l);
+    if (pts.length < 2 || !pts[0].price) return 0;
+    return ((pts[pts.length - 1].price - pts[0].price) / pts[0].price) * 100;
+  },
+  statusKey(l) {
+    return l && l.sold ? (l.purpose === "rent" ? "rented" : "sold") : "unsold";
+  },
+  statusChips(l) {
+    const days = this.daysListed(l);
+    const chips = [`<span class="status-chip ${l.sold ? "sold" : "available"}">${esc(t(this.statusKey(l)))}</span>`];
+    if (l.sold) chips.push(`<span class="status-chip age">${esc(t("sold_after_n", { n: fmtNum(days) }))}</span>`);
+    else if (this.isStagnant(l)) chips.push(`<span class="status-chip stagnant">${esc(t("stagnant_chip", { n: fmtNum(days) }))}</span>`);
+    else chips.push(`<span class="status-chip age">${esc(t("listed_for_n", { n: fmtNum(days) }))}</span>`);
+    return chips.join("");
+  },
+};
+
+const Market = {
+  median(nums) {
+    const arr = nums.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+    if (!arr.length) return 0;
+    const m = arr.length >> 1;
+    return arr.length % 2 ? arr[m] : (arr[m - 1] + arr[m]) / 2;
+  },
+  ppm(l) {
+    return l && l.size > 0 && l.price > 0 ? l.price / l.size : 0;
+  },
+  districtStats(list = Listings.all(), now = Date.now()) {
+    const out = {};
+    Object.keys(CITIES).forEach((city) => {
+      out[city] = { city, total: 0, sold: 0, unsold: 0, stagnant: 0, changeSum: 0, changeCount: 0, daysSum: 0, daysCount: 0, ppmList: [] };
+    });
+    list.forEach((l) => {
+      const s = out[l.city];
+      if (!s) return;
+      s.total += 1;
+      if (l.sold) s.sold += 1;
+      else {
+        s.unsold += 1;
+        if (ListingInsights.isStagnant(l, now)) s.stagnant += 1;
+      }
+      if (ListingInsights.history(l).length >= 2) {
+        s.changeSum += ListingInsights.pctChange(l);
+        s.changeCount += 1;
+      }
+      s.daysSum += ListingInsights.daysListed(l, now);
+      s.daysCount += 1;
+      const ppm = this.ppm(l);
+      if (ppm > 0 && l.purpose === "sale" && l.type !== "land") s.ppmList.push(ppm);
+    });
+    return Object.values(out).map((s) => ({
+      city: s.city, total: s.total, sold: s.sold, unsold: s.unsold, stagnant: s.stagnant,
+      soldRate: s.total ? Math.round((s.sold / s.total) * 100) : 0,
+      stagnantRate: s.total ? Math.round((s.stagnant / s.total) * 100) : 0,
+      avgChangePct: s.changeCount ? s.changeSum / s.changeCount : 0,
+      changeCount: s.changeCount,
+      avgDays: s.daysCount ? Math.round(s.daysSum / s.daysCount) : 0,
+      avgPpm: s.ppmList.length ? Math.round(s.ppmList.reduce((a, b) => a + b, 0) / s.ppmList.length) : 0,
+      medianPpm: Math.round(this.median(s.ppmList)),
+    }));
+  },
+  overall(list = Listings.all(), now = Date.now()) {
+    let sold = 0, stagnant = 0, unsold = 0, changeSum = 0, changeCount = 0, daysSum = 0;
+    list.forEach((l) => {
+      if (l.sold) sold += 1;
+      else {
+        unsold += 1;
+        if (ListingInsights.isStagnant(l, now)) stagnant += 1;
+      }
+      if (ListingInsights.history(l).length >= 2) {
+        changeSum += ListingInsights.pctChange(l);
+        changeCount += 1;
+      }
+      daysSum += ListingInsights.daysListed(l, now);
+    });
+    const total = list.length;
+    return {
+      total, sold, unsold, stagnant,
+      soldRate: total ? Math.round((sold / total) * 100) : 0,
+      stagnantRate: total ? Math.round((stagnant / total) * 100) : 0,
+      avgChangePct: changeCount ? changeSum / changeCount : 0,
+      avgDays: total ? Math.round(daysSum / total) : 0,
+    };
+  },
+  benchmark(l, list = Listings.all()) {
+    const base = list.filter((x) => x.id !== l.id && x.purpose === l.purpose && x.size > 0 && x.price > 0);
+    let pool = base.filter((x) => x.city === l.city && x.type === l.type);
+    if (pool.length < 3) {
+      const sameCity = base.filter((x) => x.city === l.city && !(l.purpose === "sale" && (x.type === "land" || l.type === "land")));
+      if (sameCity.length >= 3) pool = sameCity;
+    }
+    if (pool.length < 3) {
+      const sameType = base.filter((x) => x.type === l.type);
+      if (sameType.length >= 3) pool = sameType;
+    }
+    if (pool.length < 3) pool = base;
+    return { median: this.median(pool.map((x) => this.ppm(x))), sample: pool.length };
+  },
+  advice(l, list = Listings.all()) {
+    if (!l || l.sold) return null;
+    const days = ListingInsights.daysListed(l);
+    const ppm = this.ppm(l);
+    const bench = this.benchmark(l, list);
+    const overPct = bench.median && ppm ? ((ppm - bench.median) / bench.median) * 100 : 0;
+    const stagnant = days >= ListingInsights.STAGNANT_DAYS;
+    const overpriced = bench.sample >= 3 && overPct > 15;
+    return { days, ppm, median: bench.median, sample: bench.sample, overPct, stagnant, overpriced };
+  },
+  adviceText(a) {
+    if (!a) return "";
+    const p = Math.round(Math.abs(a.overPct));
+    if (a.stagnant && a.overpriced) return t("advice_both", { n: fmtNum(a.days), p });
+    if (a.stagnant) return t("advice_stagnant", { n: fmtNum(a.days) });
+    if (a.overpriced) return t("advice_overpriced", { p });
+    return t("advice_good");
+  },
+  pricePosition(l, list = Listings.all()) {
+    const ppm = this.ppm(l);
+    const bench = this.benchmark(l, list);
+    if (!ppm || !bench.median) return null;
+    const diff = ((ppm - bench.median) / bench.median) * 100;
+    if (diff > 5) return { cls: "above", pct: Math.round(diff), key: "price_above_district" };
+    if (diff < -5) return { cls: "below", pct: Math.round(-diff), key: "price_below_district" };
+    return { cls: "inline", pct: 0, key: "price_inline_district" };
+  },
+  priceChangeChart(rows) {
+    const list = rows.filter((r) => r.total > 0);
+    if (!list.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
+    const max = Math.max(1, ...list.map((r) => Math.abs(r.avgChangePct)));
+    return `<div class="mc-chart">${list.map((r) => {
+      const pct = Math.round(r.avgChangePct * 10) / 10;
+      const w = pct === 0 ? 0 : Math.max(2, Math.min(50, (Math.abs(pct) / max) * 50));
+      const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
+      const side = pct > 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`;
+      const label = cityName(r.city);
+      return `<div class="mc-row" title="${esc(`${label}: ${pct > 0 ? "+" : ""}${pct}%`)}">
+        <span class="mc-label">${esc(label)}<small>${fmtNum(r.total)}</small></span>
+        <span class="mc-track" dir="ltr"><span class="mc-zero"></span>${pct !== 0 ? `<span class="mc-bar ${cls}" style="${side}"></span>` : ""}</span>
+        <span class="mc-val ${cls}" dir="ltr">${pct > 0 ? "+" : ""}${pct}%</span>
+      </div>`;
+    }).join("")}</div>`;
+  },
+  barList(rows) {
+    const list = rows.filter((r) => r.value > 0);
+    if (!list.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
+    const max = Math.max(1, ...list.map((r) => r.value));
+    return `<div class="bars">${list.map((r) => `
+      <div class="bar-row" title="${esc(r.label)}: ${fmtNum(r.value)}">
+        <span class="bar-label">${esc(r.label)}</span>
+        <span class="bar-track"><span class="bar-fill" style="width:${(r.value / max) * 100}%"></span></span>
+        <span class="bar-val">${fmtNum(r.value)}</span>
+      </div>`).join("")}</div>`;
+  },
+  districtTable(rows) {
+    return `<div class="table-wrap"><table class="data-table market-table">
+      <thead><tr>
+        <th>${esc(t("col_district"))}</th>
+        <th>${esc(t("col_listings"))}</th>
+        <th>${esc(t("col_sold"))}</th>
+        <th>${esc(t("col_stagnant"))}</th>
+        <th>${esc(t("col_avg_change"))}</th>
+        <th>${esc(t("col_avg_days"))}</th>
+        <th>${esc(t("col_price_m2"))}</th>
+      </tr></thead>
+      <tbody>${rows.map((r) => {
+        const pct = Math.round(r.avgChangePct * 10) / 10;
+        const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
+        return `<tr>
+          <td><strong>${esc(cityName(r.city))}</strong></td>
+          <td>${fmtNum(r.total)}</td>
+          <td>${fmtNum(r.sold)}</td>
+          <td>${fmtNum(r.stagnant)} <small class="muted">(${fmtNum(r.stagnantRate)}%)</small></td>
+          <td dir="ltr"><span class="mc-val ${cls}">${pct > 0 ? "+" : ""}${pct}%</span></td>
+          <td>${fmtNum(r.avgDays)}</td>
+          <td class="nowrap">${r.avgPpm ? esc(fmtPrice(r.avgPpm)) : "—"}</td>
+        </tr>`;
+      }).join("")}</tbody></table></div>`;
+  },
+  bestDistricts(list = Listings.all()) {
+    const stats = this.districtStats(list);
+    const priced = stats.filter((s) => s.avgPpm > 0);
+    const minPpm = priced.length ? Math.min(...priced.map((s) => s.avgPpm)) : 0;
+    const rows = stats.map((s) => {
+      const service = typeof ServiceInsights !== "undefined" && CITY_CENTERS[s.city] ? ServiceInsights.serviceScore(CITY_CENTERS[s.city]) : 0;
+      const priceScore = s.avgPpm && minPpm ? Math.min(100, (minPpm / s.avgPpm) * 100) : 50;
+      return { ...s, service, priceScore: Math.round(priceScore), score: Math.round(service * 0.55 + priceScore * 0.45) };
+    }).sort((a, b) => b.score - a.score || b.service - a.service);
+    return rows.map((x, i) => ({ ...x, rank: i + 1, total: rows.length }));
+  },
+  bestRank(city, list = Listings.all()) {
+    return this.bestDistricts(list).find((x) => x.city === city) || null;
+  },
+  summaryCards(list = Listings.all()) {
+    const o = this.overall(list);
+    const pct = Math.round(o.avgChangePct * 10) / 10;
+    const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
+    return [
+      [ICONS.list, fmtNum(o.total), t("market_kpi_total")],
+      [ICONS.tag, `${fmtNum(o.sold)} <small>(${fmtNum(o.soldRate)}%)</small>`, t("market_kpi_sold")],
+      [ICONS.eye, fmtNum(o.unsold), t("market_kpi_unsold")],
+      [ICONS.clock, `${fmtNum(o.stagnant)} <small>(${fmtNum(o.stagnantRate)}%)</small>`, t("market_kpi_stagnant")],
+      [ICONS.clock, `${fmtNum(o.avgDays)}`, t("market_kpi_avg_days")],
+      [ICONS.chart, `<span class="mc-val ${cls}" dir="ltr">${pct > 0 ? "+" : ""}${pct}%</span>`, t("market_kpi_avg_change")],
+    ].map(([icon, val, label]) => `
+      <div class="stat"><span class="ico">${icon}</span><div><strong>${val}</strong><span>${esc(label)}</span></div></div>`).join("");
+  },
+  adviceItems(list = Listings.all(), limit = 0, onlyImportant = false) {
+    const items = list
+      .filter((l) => l && !l.sold)
+      .map((l) => ({ l, a: this.advice(l, list) }))
+      .filter((x) => x.a);
+    items.sort((x, y) => {
+      const sx = (x.a.stagnant ? 2 : 0) + (x.a.overpriced ? 1 : 0);
+      const sy = (y.a.stagnant ? 2 : 0) + (y.a.overpriced ? 1 : 0);
+      return sy - sx || y.a.days - x.a.days;
+    });
+    const out = onlyImportant ? items.filter((x) => x.a.stagnant || x.a.overpriced) : items;
+    return limit ? out.slice(0, limit) : out;
+  },
+  adviceListHTML(list = Listings.all(), opts = {}) {
+    const limit = opts.limit === undefined ? 6 : opts.limit;
+    const onlyImportant = opts.onlyImportant !== false;
+    const items = this.adviceItems(list, limit, onlyImportant);
+    if (!items.length) return `<p class="hint">${esc(t(opts.emptyKey || "advice_mine_empty"))}</p>`;
+    return `<div class="advice-list">${items.map(({ l, a }) => {
+      const warn = a.stagnant || a.overpriced;
+      const img = l.images && l.images[0]
+        ? `<img src="${esc(l.images[0])}" alt="" loading="lazy" onerror="imgFail(this)">`
+        : `<span class="img-fallback">${ICONS.house}</span>`;
+      return `<div class="advice-item ${warn ? "warn" : "good"}" data-prop-id="${esc(l.id)}" role="button" tabindex="0">
+        <span class="mini-thumb">${img}</span>
+        <div class="advice-main">
+          <div class="advice-top">
+            <strong>${esc(loc(l.title))}</strong>
+            <span class="advice-price">${esc(fmtPrice(l.price))}${l.purpose === "rent" ? ` <small>${esc(t("per_month"))}</small>` : ""}</span>
+          </div>
+          <small>${esc(cityName(l.city))} · ${esc(typeName(l.type))} · ${esc(t("price_m2"))}: ${a.ppm ? esc(fmtPrice(Math.round(a.ppm))) : "—"}</small>
+          <div class="chip-stack">${ListingInsights.statusChips(l)}</div>
+          <p class="advice-text">${warn ? ICONS.bolt : ICONS.chart}<span>${esc(this.adviceText(a))}</span></p>
+        </div>
+      </div>`;
+    }).join("")}</div>`;
+  },
+  bestDistrictsTable(rows) {
+    if (!rows.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
+    return `<div class="table-wrap"><table class="data-table market-table best-table">
+      <thead><tr>
+        <th>${esc(t("col_rank"))}</th>
+        <th>${esc(t("col_district"))}</th>
+        <th>${esc(t("col_service_score"))}</th>
+        <th>${esc(t("col_price_score"))}</th>
+        <th>${esc(t("col_total_score"))}</th>
+        <th>${esc(t("col_price_m2"))}</th>
+      </tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td class="nowrap"><span class="rank-badge ${r.rank <= 3 ? "top" : ""}">#${fmtNum(r.rank)}</span></td>
+        <td><strong>${esc(cityName(r.city))}</strong><small class="muted"> · ${esc(t("col_listings"))}: ${fmtNum(r.total)}</small></td>
+        <td>${fmtNum(r.service)}</td>
+        <td>${fmtNum(r.priceScore)}</td>
+        <td><strong class="score-val">${fmtNum(r.score)}</strong></td>
+        <td class="nowrap">${r.avgPpm ? esc(fmtPrice(r.avgPpm)) : "—"}</td>
+      </tr>`).join("")}</tbody></table></div>`;
   },
 };
 
@@ -959,10 +1274,11 @@ function propCard(l) {
   meta.push(`<span>${ICONS.area}${fmtNum(l.size)} ${esc(t("sqm"))}</span>`);
 
   return `
-    <article class="prop-card" data-prop-id="${esc(l.id)}" tabindex="0">
+    <article class="prop-card${l.sold ? " is-sold" : ""}" data-prop-id="${esc(l.id)}" tabindex="0">
       <div class="prop-media">
         ${media}
         <span class="prop-tag ${l.purpose === "rent" ? "rent" : ""}">${esc(t(l.purpose === "rent" ? "for_rent" : "for_sale"))}</span>
+        ${l.sold ? `<span class="sold-ribbon">${esc(t(ListingInsights.statusKey(l)))}</span>` : ""}
         ${Moderation.isVerified(l) ? `<span class="verified-badge">${ICONS.verified}${esc(t("verified"))}</span>` : ""}
         <button class="fav-btn ${fav ? "on" : ""}" type="button" data-fav="${esc(l.id)}"
                 aria-label="${esc(t(fav ? "fav_remove" : "fav_add"))}">${ICONS.heart}</button>
@@ -1109,6 +1425,50 @@ const AI = {
   },
 };
 
+function listingInsightHTML(l, coords) {
+  const user = Auth.current();
+  const canSeeAdvice = !!(user && ["investor", "broker", "admin"].includes(user.role));
+  const a = Market.advice(l);
+  const pos = Market.pricePosition(l);
+  const statusKey = ListingInsights.statusKey(l);
+  const days = ListingInsights.daysListed(l);
+  const rank = Market.bestRank(l.city);
+  const nearby = coords && typeof ServiceInsights !== "undefined" ? ServiceInsights.nearestServices(coords) : [];
+  const locale = Lang.get() === "ar" ? "ar-EG-u-nu-latn" : "en-US";
+  const soldDate = l.sold && l.soldAt
+    ? new Date(l.soldAt).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "";
+  return `
+    <div class="detail-insights">
+      <div class="di-grid">
+        <div class="di-box">
+          <small>${esc(t("insight_status"))}</small>
+          <strong><span class="status-chip ${l.sold ? "sold" : "available"}">${esc(t(statusKey))}</span></strong>
+          ${soldDate ? `<span>${esc(t("sold_on", { date: soldDate }))}</span>` : ""}
+        </div>
+        <div class="di-box">
+          <small>${esc(t("insight_age"))}</small>
+          <strong>${esc(t(l.sold ? "sold_after_n" : "days_listed_n", { n: fmtNum(days) }))}</strong>
+          ${ListingInsights.isStagnant(l) ? `<span class="status-chip stagnant">${esc(t("stagnant"))}</span>` : ""}
+        </div>
+        ${rank ? `<div class="di-box">
+          <small>${esc(t("insight_best_district"))}</small>
+          <strong>#${fmtNum(rank.rank)} ${esc(cityName(rank.city))}</strong>
+          <span>${esc(t("best_score"))}: ${fmtNum(rank.score)}</span>
+        </div>` : ""}
+      </div>
+      ${canSeeAdvice && pos ? `<div class="advice-line ${pos.cls}">${ICONS.chart}<span><b>${esc(t("insight_advice"))}:</b> ${esc(t(pos.key, { p: fmtNum(pos.pct) }))}${a && (a.stagnant || a.overpriced) ? ` — ${esc(Market.adviceText(a))}` : ""}</span></div>` : ""}
+      ${nearby.length ? `<div class="nearby-box">
+        <h4>${ICONS.pin} ${esc(t("nearby_services_title"))}</h4>
+        <div class="nearby-grid">${nearby.map((x) => `
+          <div class="nearby-item">
+            <span class="nearby-type">${ICONS[x.type] || ICONS.pin} ${esc(serviceTypeName(x.type))}</span>
+            <strong>${esc(x.poi ? loc(x.poi.name) : "—")}</strong>
+            <small>${esc(ServiceInsights.formatDistance(x.km))}</small>
+          </div>`).join("")}</div>
+      </div>` : ""}
+    </div>`;
+}
+
 function openDetails(id) {
   const l = Listings.get(id);
   if (!l) return;
@@ -1185,12 +1545,14 @@ function openDetails(id) {
         <div>
           <div class="detail-head">
             <span class="prop-tag ${l.purpose === "rent" ? "rent" : ""}" style="position:static;display:inline-block;margin-bottom:10px">${esc(t(l.purpose === "rent" ? "for_rent" : "for_sale"))}</span>
+            ${l.sold ? `<span class="status-chip sold" style="margin-inline-start:6px;vertical-align:3px">${esc(t(ListingInsights.statusKey(l)))}</span>` : ""}
             ${Moderation.isVerified(l) ? `<span class="verified-badge" style="margin-inline-start:6px;vertical-align:2px">${ICONS.verified}${esc(t("verified"))}</span>` : ""}
             <h2>${esc(loc(l.title))}</h2>
             <div class="prop-loc">${ICONS.pin}<span>${esc(loc(l.address))} — ${esc(cityName(l.city))}</span></div>
           </div>
           <div class="detail-price">${priceHTML(l)}</div>
           <div class="detail-facts">${facts.map(([v, k]) => `<div class="fact"><strong>${esc(v)}</strong><small>${esc(k)}</small></div>`).join("")}</div>
+          ${listingInsightHTML(l, coords)}
           ${investBox}
           <div class="ai-box hidden" data-ai-box></div>
           <h3 style="margin:0 0 6px">${esc(t("description"))}</h3>

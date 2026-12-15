@@ -76,6 +76,16 @@
     ].map(([icon, n, key]) => `
       <div class="stat"><span class="ico">${icon}</span><div><strong>${fmtNum(n)}</strong><span>${esc(t(key))}</span></div></div>`).join("");
 
+    const marketStats = Market.districtStats(visible);
+    const best = Market.bestDistricts(visible);
+    $("marketKpis").innerHTML = Market.summaryCards(visible);
+    $("priceChangeChart").innerHTML = Market.priceChangeChart(marketStats);
+    $("bestDistricts").innerHTML = Market.bestDistrictsTable(best);
+    $("districtMarketTable").innerHTML = Market.districtTable(marketStats);
+    $("stagnationNote").textContent = t("stagnation_note", { n: fmtNum(ListingInsights.STAGNANT_DAYS) });
+    $("stagnantSub").textContent = t("stagnant_sub", { n: fmtNum(ListingInsights.STAGNANT_DAYS) });
+    $("stagnantList").innerHTML = Market.adviceListHTML(visible, { limit: 12, onlyImportant: true, emptyKey: "stagnant_empty" });
+
     bars($("chartRoles"), ROLES.map((r) => ({ label: roleName(r), value: users.filter((u) => u.role === r).length })));
     bars($("chartPurpose"), [
       { label: t("for_sale"), value: visible.filter((l) => l.purpose === "sale").length },
@@ -229,7 +239,7 @@
 
   let listingQuery = "";
   let statusFilter = "";
-  $("statusFilter").innerHTML = [["", "st_all"], ["visible", "st_visible"], ["hidden", "st_hidden"], ["featured", "st_featured"]]
+  $("statusFilter").innerHTML = [["", "st_all"], ["visible", "st_visible"], ["hidden", "st_hidden"], ["featured", "st_featured"], ["sold", "st_sold"], ["unsold", "st_unsold"], ["stagnant", "st_stagnant"]]
     .map(([v, key]) => `<button type="button" data-status="${v}">${esc(t(key))}</button>`).join("");
 
   function renderListings() {
@@ -240,6 +250,9 @@
         if (statusFilter === "visible" && hidden) return false;
         if (statusFilter === "hidden" && !hidden) return false;
         if (statusFilter === "featured" && !Moderation.isFeatured(l)) return false;
+        if (statusFilter === "sold" && !l.sold) return false;
+        if (statusFilter === "unsold" && l.sold) return false;
+        if (statusFilter === "stagnant" && !ListingInsights.isStagnant(l)) return false;
         if (!q) return true;
         const hay = [loc(l.title), l.title?.en, loc(l.address), l.address?.en, cityName(l.city), ownerName(l)]
           .filter((x) => typeof x === "string").join(" ").toLowerCase();
@@ -263,6 +276,7 @@
         <td class="nowrap">${esc(fmtPrice(l.price))}${l.purpose === "rent" ? ` <small class="muted">${esc(t("per_month"))}</small>` : ""}</td>
         <td>${esc(ownerName(l))}${seed ? ` <span class="status-chip demo">${esc(t("st_demo"))}</span>` : ""}</td>
         <td><div class="chip-stack">
+          ${ListingInsights.statusChips(l)}
           <span class="status-chip ${hidden ? "off" : "on"}">${esc(t(hidden ? "st_hidden" : "st_visible"))}</span>
           ${featured ? `<span class="status-chip featured">${ICONS.star}${esc(t("st_featured"))}</span>` : ""}
           ${verified ? `<span class="status-chip featured">${ICONS.verified}${esc(t("verified"))}</span>` : ""}
@@ -270,6 +284,7 @@
         <td><div class="row-actions">
           <button type="button" class="btn btn-outline btn-sm" data-prop-id="${esc(l.id)}">${esc(t("view"))}</button>
           ${seed ? "" : `<a class="btn btn-outline btn-sm" href="sell?edit=${encodeURIComponent(l.id)}&next=admin%23listings">${ICONS.edit}<span>${esc(t("edit"))}</span></a>`}
+          <button type="button" class="btn btn-outline btn-sm" data-toggle-sold="${esc(l.id)}">${esc(t(l.sold ? "mark_unsold" : "mark_sold"))}</button>
           <button type="button" class="btn btn-outline btn-sm" data-verify="${esc(l.id)}">${esc(t(verified ? "unverify" : "verify"))}</button>
           <button type="button" class="btn btn-outline btn-sm" data-feature="${esc(l.id)}">${esc(t(featured ? "unfeature" : "feature"))}</button>
           <button type="button" class="btn btn-outline btn-sm" data-hide="${esc(l.id)}">${esc(t(hidden ? "show" : "hide"))}</button>
@@ -289,12 +304,17 @@
     const h = e.target.closest("[data-hide]");
     const d = e.target.closest("[data-del-listing]");
     const v = e.target.closest("[data-verify]");
-    const btn = v || f || h || d;
+    const soldBtn = e.target.closest("[data-toggle-sold]");
+    const btn = v || f || h || d || soldBtn;
     if (!btn) return;
     if (d && (Listings.isSeed(d.dataset.delListing) || !confirm(t("confirm_delete")))) return;
     btn.disabled = true;
     try {
-      if (v) {
+      if (soldBtn) {
+        const l = Listings.get(soldBtn.dataset.toggleSold);
+        await Listings.setSold(l.id, !l.sold);
+        toast(t("sold_updated"), "success");
+      } else if (v) {
         const l = Listings.get(v.dataset.verify);
         const on = !Moderation.isVerified(l);
         await Moderation.setVerified(l.id, on);
