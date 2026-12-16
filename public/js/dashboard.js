@@ -28,11 +28,14 @@
     const rows = mine.map((l) => {
       const s = stats[l.id] || { favorites: 0, chats: 0, unread: 0 };
       const hidden = Moderation.isHidden(l.id);
+      const hist = ListingInsights.history(l);
+      const chg = hist.length >= 2 ? ListingInsights.pctChange(l) : null;
+      const chgCls = chg > 0 ? "pos" : chg < 0 ? "neg" : "flat";
       return `<tr class="${hidden ? "is-hidden" : ""}">
         <td><div class="cell-listing" data-prop-id="${esc(l.id)}" style="cursor:pointer">${thumb(l)}
           <div><strong>${esc(loc(l.title))}</strong>
           <small>${esc(typeName(l.type))} · ${esc(cityName(l.city))} · ${esc(fmtDate(l.createdAt))}</small></div></div></td>
-        <td class="nowrap">${esc(fmtPrice(l.price))}${l.purpose === "rent" ? ` <small class="muted">${esc(t("per_month"))}</small>` : ""}</td>
+        <td class="nowrap">${esc(fmtPrice(l.price))}${l.purpose === "rent" ? ` <small class="muted">${esc(t("per_month"))}</small>` : ""}${chg != null ? `<br><small class="mc-val ${chgCls}" dir="ltr">${chg > 0 ? "+" : ""}${Math.round(chg * 10) / 10}%</small>` : ""}</td>
         <td class="nowrap"><span class="dash-count">${ICONS.heart}${fmtNum(s.favorites)}</span></td>
         <td class="nowrap"><a class="dash-count" href="messages">${ICONS.message}${fmtNum(s.chats)}${s.unread ? ` <span class="badge-new">${fmtNum(s.unread)}</span>` : ""}</a></td>
         <td><div class="chip-stack">
@@ -61,11 +64,22 @@
           </tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="dash-empty"><p>${esc(t("dash_empty_mine"))}</p>
           <a class="btn btn-primary btn-sm" href="sell">${ICONS.plus}<span>${esc(t("dash_add"))}</span></a></div>`;
+    const changeRows = mine
+      .map((l) => ({ label: loc(l.title), avgChangePct: ListingInsights.pctChange(l), total: ListingInsights.history(l).length }))
+      .filter((r) => r.total >= 2);
+    const changeBlock = changeRows.length
+      ? `<section class="card dash-sec" id="sec-price-changes">
+          <div class="dash-sec-head"><h2>${ICONS.chart}<span>${esc(t("chart_my_price_change"))}</span></h2></div>
+          <p class="hint">${esc(t("chart_my_price_change_sub"))}</p>
+          ${Market.priceChangeChart(changeRows)}
+        </section>`
+      : "";
     $("dashBody").innerHTML = `
       <section class="card dash-sec" id="sec-listings">
         <div class="dash-sec-head"><h2>${ICONS.building}<span>${esc(`${t("my_listings")} (${fmtNum(mine.length)})`)}</span></h2></div>
         ${body}
-      </section>`;
+      </section>
+      ${changeBlock}`;
   }
 
   function renderMarket() {

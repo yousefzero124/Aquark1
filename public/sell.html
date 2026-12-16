@@ -41,6 +41,14 @@
           </div>
         </div>
 
+        <div class="form-group hidden" id="statusGroup">
+          <label for="sStatus" data-i18n="l_status"></label>
+          <select class="input" id="sStatus">
+            <option value="available" data-i18n="unsold"></option>
+            <option value="sold" id="sStatusSold"></option>
+          </select>
+        </div>
+
         <div class="form-group">
           <label for="sTitle" class="required" data-i18n="l_title"></label>
           <input class="input" id="sTitle" type="text" maxlength="90" data-i18n-ph="ph_title">

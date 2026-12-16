@@ -277,6 +277,10 @@ module.exports = function features(h) {
       const fields = cleanListing(body);
       const patch = { ...fields, updated_at: now(), media_v: Date.now().toString(36) };
       delete patch.price;
+      if (typeof body.sold === "boolean") {
+        patch.sold = body.sold;
+        patch.sold_at = body.sold ? (l.sold ? l.sold_at : now()) : null;
+      }
 
       if (Array.isArray(body.images)) {
         const old = {};

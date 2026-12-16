@@ -49,6 +49,7 @@
     purpose = p;
     document.querySelectorAll("#purposeSeg [data-purpose]").forEach((b) => b.classList.toggle("active", b.dataset.purpose === p));
     $("priceLabel").textContent = t(p === "rent" ? "l_price_rent" : "l_price");
+    $("sStatusSold").textContent = t(p === "rent" ? "rented" : "sold");
   }
   document.querySelectorAll("#purposeSeg [data-purpose]").forEach((b) => b.addEventListener("click", () => { setPurpose(b.dataset.purpose); aiRefresh(); }));
   setPurpose("sale");
@@ -288,6 +289,8 @@
     $("cancelEdit").href = back;
     $("cancelEdit").classList.remove("hidden");
     setPurpose(l.purpose);
+    $("statusGroup").classList.remove("hidden");
+    $("sStatus").value = l.sold ? "sold" : "available";
     $("sTitle").value = loc(l.title);
     $("sType").value = l.type;
     $("sCity").value = l.city;
@@ -354,6 +357,7 @@
       payload.images = images.map((img) => img.keep || img.data);
       payload.pano = pano ? (pano.keep ? "keep" : pano.data) : null;
       payload.video = video ? video.value : null;
+      payload.sold = $("sStatus").value === "sold";
     } else {
       payload.images = images.map((img) => img.data);
       payload.pano = pano ? pano.data : null;
