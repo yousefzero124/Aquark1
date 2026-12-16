@@ -63,7 +63,7 @@ const GeoMap = {
       window.__aqarakMapsReady = resolve;
       const params = new URLSearchParams({
         key, v: "weekly", language: Lang.get(), region: "EG",
-        libraries: "marker", loading: "async", callback: "__aqarakMapsReady",
+        libraries: "marker,places", loading: "async", callback: "__aqarakMapsReady",
       });
       loadScript(`https://maps.googleapis.com/maps/api/js?${params}`).catch(reject);
     });
@@ -151,6 +151,33 @@ const GeoMap = {
         const poly = new google.maps.Polygon({ ...style, map, paths: toPath(points) });
         return { update(pts) { poly.setPath(toPath(pts)); }, remove() { poly.setMap(null); } };
       },
+      drawLine(from, to, opts = {}) {
+        const color = opts.color || "#F5C518";
+        const line = new google.maps.Polyline({
+          map,
+          path: [{ lat: from[0], lng: from[1] }, { lat: to[0], lng: to[1] }],
+          strokeOpacity: 0,
+          clickable: false,
+          zIndex: 5,
+          icons: [{
+            icon: { path: "M 0,-1 0,1", strokeColor: color, strokeOpacity: 0.9, scale: 3 },
+            offset: "0",
+            repeat: "16px",
+          }],
+        });
+        let label = null;
+        if (opts.label) {
+          const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+          const el = document.createElement("span");
+          el.className = "map-line-label";
+          el.style.setProperty("--line-color", color);
+          el.textContent = opts.label;
+          label = new AdvancedMarkerElement({ map, position: { lat: mid[0], lng: mid[1] }, content: el, zIndex: 10 });
+        }
+        return {
+          remove() { line.setMap(null); if (label) label.map = null; },
+        };
+      },
       onMapClick(cb) { map.addListener("click", (e) => cb([e.latLng.lat(), e.latLng.lng()])); },
       getZoom() { return map.getZoom(); },
       onZoom(cb) { map.addListener("zoom_changed", () => cb(map.getZoom())); },
@@ -200,6 +227,27 @@ const GeoMap = {
       drawPolygon(points) {
         const poly = L.polygon(points, style).addTo(map);
         return { update(pts) { poly.setLatLngs(pts); }, remove() { poly.remove(); } };
+      },
+      drawLine(from, to, opts = {}) {
+        const color = opts.color || "#F5C518";
+        const line = L.polyline([from, to], {
+          color, weight: 2, opacity: 0.9, dashArray: "6 8", interactive: false,
+        }).addTo(map);
+        let label = null;
+        if (opts.label) {
+          const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+          label = L.marker(mid, {
+            interactive: false,
+            icon: L.divIcon({
+              className: "leaflet-line-label",
+              iconSize: [0, 0],
+              html: `<span class="map-line-label" style="--line-color:${color}">${esc(opts.label)}</span>`,
+            }),
+          }).addTo(map);
+        }
+        return {
+          remove() { line.remove(); if (label) label.remove(); },
+        };
       },
       onMapClick(cb) { map.on("click", (e) => cb([e.latlng.lat, e.latlng.lng])); },
       getZoom() { return map.getZoom(); },

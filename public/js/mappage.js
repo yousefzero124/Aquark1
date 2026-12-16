@@ -9,26 +9,33 @@
     Object.keys(TYPES).map((k) => `<option value="${k}">${esc(typeName(k))}</option>`).join("");
 
   const state = {
-    purpose: "", type: "", shape: null, tool: null, activeId: focusId || null,
+    purpose: "", type: "", budget: "", shape: null, tool: null, activeId: focusId || null,
     services: new Set(Object.keys(SERVICE_TYPES)),
   };
   let map = null;
   let drawing = null;
   const markers = new Map();
   const poiMarkers = new Map();
+  let serviceLines = [];
 
-  $("serviceToggles").innerHTML = Object.keys(SERVICE_TYPES).map((type) => {
-    const count = SERVICE_POIS.filter((p) => p.type === type).length;
-    return `<button type="button" class="service-chip active" data-service="${type}" aria-pressed="true">
-      ${ICONS[type] || ICONS.pin}<span>${esc(serviceTypeName(type))}</span><small>${fmtNum(count)}</small>
-    </button>`;
-  }).join("");
+  function renderServiceChips() {
+    $("serviceToggles").innerHTML = Object.keys(SERVICE_TYPES).map((type) => {
+      const on = state.services.has(type);
+      const count = SERVICE_POIS.filter((p) => p.type === type).length;
+      return `<button type="button" class="service-chip${on ? " active" : ""}" data-service="${type}" aria-pressed="${on ? "true" : "false"}">
+        ${ICONS[type] || ICONS.pin}<span>${esc(serviceTypeName(type))}</span><small>${fmtNum(count)}</small>
+      </button>`;
+    }).join("");
+  }
+  renderServiceChips();
 
   function filtered() {
+    const max = Number(state.budget) || 0;
     return Listings.all().filter((l) => {
       if (!listingCoords(l)) return false;
       if (state.purpose && l.purpose !== state.purpose) return false;
       if (state.type && l.type !== state.type) return false;
+      if (max && l.price > max) return false;
       return true;
     });
   }
@@ -50,6 +57,7 @@
     });
     highlight(state.activeId);
     updateCompact();
+    renderServiceLines();
   }
 
   function renderServices() {
@@ -73,12 +81,40 @@
     });
   }
 
-  function bestForList() {
-    const base = filtered();
-    return Market.bestDistricts(base.length ? base : Listings.all());
+  function clearServiceLines() {
+    serviceLines.forEach((line) => line.remove());
+    serviceLines = [];
   }
 
-  function renderBestAreas(rows) {
+  // خط مرسوم على الخريطة من العقار المحدد لأقرب خدمة من كل نوع + مسافة الطريق
+  function renderServiceLines() {
+    clearServiceLines();
+    if (!map || !state.activeId) return;
+    const l = Listings.get(state.activeId);
+    const coords = l ? listingCoords(l) : null;
+    if (!coords) return;
+    Object.keys(SERVICE_TYPES).forEach((type) => {
+      if (!state.services.has(type)) return;
+      const best = ServiceInsights.nearestService(coords, type);
+      if (!best) return;
+      const line = map.drawLine(coords, [best.poi.lat, best.poi.lng], {
+        color: SERVICE_TYPES[type].color,
+        label: ServiceInsights.formatDistance(best.km),
+      });
+      if (line) serviceLines.push(line);
+    });
+  }
+
+  function bestForList() {
+    const base = filtered();
+    const pool = base.length ? base : Listings.all().filter((l) => listingCoords(l));
+    return pool
+      .map((l) => ({ l, service: ServiceInsights.serviceScore(listingCoords(l)) }))
+      .sort((a, b) => b.service - a.service || String(a.l.id).localeCompare(String(b.l.id)))
+      .map((x, i) => ({ ...x, rank: i + 1, total: pool.length }));
+  }
+
+  function renderBestProps(rows) {
     const top = (rows || bestForList()).slice(0, 6);
     const host = $("bestAreas");
     if (!top.length) { host.innerHTML = ""; return; }
@@ -88,13 +124,13 @@
         <small>${esc(t("map_rank_sub"))}</small>
       </div>
       <div class="map-best-list">${top.map((r) => `
-        <button type="button" class="best-row" data-best-city="${esc(r.city)}" title="${esc(cityName(r.city))}">
+        <button type="button" class="best-row" data-best-id="${esc(r.l.id)}" title="${esc(loc(r.l.title))}">
           <span class="rank-badge ${r.rank <= 3 ? "top" : ""}">#${fmtNum(r.rank)}</span>
           <span class="best-main">
-            <strong>${esc(cityName(r.city))}</strong>
-            <small>${esc(t("services_score_n", { n: fmtNum(r.service) }))} · ${esc(t("price_score_n", { n: fmtNum(r.priceScore) }))}</small>
+            <strong>${esc(loc(r.l.title))}</strong>
+            <small>${esc(cityName(r.l.city))} · ${esc(fmtPrice(r.l.price))}${r.l.purpose === "rent" ? ` ${esc(t("per_month"))}` : ""}</small>
           </span>
-          <span class="best-score">${fmtNum(r.score)}</span>
+          <span class="best-score" title="${esc(t("services_score_n", { n: fmtNum(r.service) }))}">${fmtNum(r.service)}</span>
         </button>`).join("")}</div>`;
   }
 
@@ -115,6 +151,7 @@
   function selectListing(id, scrollList) {
     state.activeId = id;
     highlight(id);
+    renderServiceLines();
     if (scrollList) {
       const card = document.querySelector(`.map-card[data-prop-id="${CSS.escape(id)}"]`);
       if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -126,7 +163,7 @@
     const list = (state.shape ? all.filter(inside) : all)
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const ranks = {};
-    (bestRows || bestForList()).forEach((r) => { ranks[r.city] = r; });
+    (bestRows || bestForList()).forEach((r) => { ranks[r.l.id] = r; });
 
     $("resultTitle").textContent = t(state.shape ? "in_area" : "on_map", { n: fmtNum(list.length) });
     $("resultSub").textContent = state.shape && state.shape.type === "circle"
@@ -134,7 +171,7 @@
 
     $("results").innerHTML = list.length ? list.map((l) => {
       const coords = listingCoords(l);
-      const rank = ranks[l.city];
+      const rank = ranks[l.id];
       const services = coords ? ServiceInsights.nearestServices(coords) : [];
       const svcHTML = services.map((x) => x.km == null ? "" :
         `<span class="map-svc ${x.type}" title="${esc(`${serviceTypeName(x.type)}: ${loc(x.poi.name)} — ${ServiceInsights.formatDistance(x.km)}`)}">
@@ -166,7 +203,7 @@
     const best = bestForList();
     renderMarkers();
     renderServices();
-    renderBestAreas(best);
+    renderBestProps(best);
     renderList(best);
   }
 
@@ -217,6 +254,7 @@
     renderAll();
   });
   $("typeSel").addEventListener("change", (e) => { state.type = e.target.value; renderAll(); });
+  $("budgetInput").addEventListener("input", (e) => { state.budget = e.target.value; renderAll(); });
 
   $("serviceToggles").addEventListener("click", (e) => {
     const b = e.target.closest("[data-service]");
@@ -227,19 +265,24 @@
     b.classList.toggle("active", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
     renderServices();
+    renderServiceLines();
   });
 
   $("bestAreas").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-best-city]");
+    const b = e.target.closest("[data-best-id]");
     if (!b || !map) return;
-    map.setView(CITY_CENTERS[b.dataset.bestCity], 14);
+    const l = Listings.get(b.dataset.bestId);
+    const coords = l && listingCoords(l);
+    if (!coords) return;
+    map.setView(coords, 16);
+    selectListing(l.id, true);
     $("map").scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
   document.addEventListener("listings:changed", () => {
     if (map) { renderAll(); return; }
     const best = bestForList();
-    renderBestAreas(best);
+    renderBestProps(best);
     renderList(best);
   });
 
@@ -258,6 +301,14 @@
       } else {
         map.fitPoints(filtered().map(listingCoords), 15);
       }
+      // الخدمات من Google Places (لو فيه Google Maps API key) بدل القايمة المحلية
+      ServiceData.load().then((ok) => {
+        if (!ok) return;
+        renderServiceChips();
+        const hint = document.querySelector(".map-services-head small");
+        if (hint) hint.textContent = t("services_from_google");
+        renderAll();
+      });
     })
     .catch(() => {
       $("map").innerHTML = `<div class="map-loading">${esc(t("map_error"))}</div>`;

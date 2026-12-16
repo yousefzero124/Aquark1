@@ -25,11 +25,11 @@ const MAP_CENTER = [31.2530, 32.2980];
 const MAP_ZOOM = 13;
 
 const SERVICE_TYPES = {
-  hospital:   { ar: "مستشفيات", en: "Hospitals", icon: "hospital" },
-  school:     { ar: "مدارس", en: "Schools", icon: "school" },
-  university: { ar: "جامعات", en: "Universities", icon: "graduation-cap" },
-  restaurant: { ar: "مطاعم", en: "Restaurants", icon: "utensils" },
-  highway:    { ar: "طرق سريعة", en: "Highways", icon: "route" },
+  hospital:   { ar: "مستشفيات", en: "Hospitals", icon: "hospital", color: "#FF6B6B" },
+  school:     { ar: "مدارس", en: "Schools", icon: "school", color: "#7CC4FF" },
+  university: { ar: "جامعات", en: "Universities", icon: "graduation-cap", color: "#B79CFF" },
+  restaurant: { ar: "مطاعم", en: "Restaurants", icon: "utensils", color: "#FFA94D" },
+  highway:    { ar: "طرق سريعة", en: "Highways", icon: "route", color: "#5ED6B0" },
 };
 
 const SERVICE_POIS = [
@@ -101,6 +101,74 @@ const ServiceInsights = {
     if (km == null) return "";
     if (km < 1) return t("distance_m", { v: Math.round(km * 1000) });
     return t("distance_km", { v: (Math.round(km * 10) / 10).toLocaleString("en-US") });
+  },
+};
+
+// الخدمات من Google Places لما يكون فيه Google Maps API key، ومن غيرها القايمة المحلية
+const GOOGLE_SERVICE_TYPES = {
+  hospital: ["hospital"],
+  school: ["school"],
+  university: ["university"],
+  restaurant: ["restaurant"],
+};
+
+const ServiceData = {
+  source: "local",
+  _ready: null,
+  isGoogle() {
+    return typeof GeoMap !== "undefined" && GeoMap.engine() === "google";
+  },
+  load() {
+    if (this._ready) return this._ready;
+    this._ready = (async () => {
+      try {
+        if (!this.isGoogle()) return false;
+        await GeoMap.loadGoogle();
+        const { Place } = await google.maps.importLibrary("places");
+        if (!Place || !Place.searchNearby) return false;
+        const lang = Lang.get();
+        const types = Object.keys(GOOGLE_SERVICE_TYPES);
+        const found = await Promise.all(types.map(async (type) => {
+          try {
+            const { places } = await Place.searchNearby({
+              fields: ["id", "displayName", "location"],
+              includedTypes: GOOGLE_SERVICE_TYPES[type],
+              maxResultCount: 20,
+              language: lang,
+              region: "eg",
+              locationRestriction: { center: { lat: MAP_CENTER[0], lng: MAP_CENTER[1] }, radius: 15000 },
+            });
+            return [type, places || []];
+          } catch (e) {
+            return [type, []];
+          }
+        }));
+        let added = 0;
+        found.forEach(([type, places]) => {
+          const pois = places.filter((p) => p && p.location).map((p, i) => {
+            const name = p.displayName || serviceTypeName(type);
+            return {
+              id: `g_${type}_${p.id || i}`,
+              type,
+              name: { ar: name, en: name },
+              lat: p.location.lat(),
+              lng: p.location.lng(),
+            };
+          });
+          if (!pois.length) return;
+          const kept = SERVICE_POIS.filter((p) => p.type !== type);
+          SERVICE_POIS.length = 0;
+          SERVICE_POIS.push(...kept, ...pois);
+          added += pois.length;
+        });
+        if (!added) return false;
+        this.source = "google";
+        return true;
+      } catch (e) {
+        return false;
+      }
+    })();
+    return this._ready;
   },
 };
 

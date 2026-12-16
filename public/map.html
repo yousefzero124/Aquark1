@@ -39,6 +39,10 @@
           <button type="button" data-purpose="rent" data-i18n="for_rent"></button>
         </div>
         <select class="input" id="typeSel"></select>
+        <div class="map-budget">
+          <label for="budgetInput" data-i18n="map_budget_label"></label>
+          <input class="input" id="budgetInput" type="number" min="0" step="1000" inputmode="numeric" data-i18n-ph="map_budget_ph">
+        </div>
       </div>
 
       <div class="map-services-wrap">
@@ -64,7 +68,6 @@
       <div class="map-legend">
         <span><i class="dot sale"></i><b data-i18n="for_sale"></b></span>
         <span><i class="dot rent"></i><b data-i18n="for_rent"></b></span>
-        <span><i class="dot poi"></i><b data-i18n="services_legend"></b></span>
       </div>
     </div>
   </main>
