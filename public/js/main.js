@@ -601,7 +601,7 @@ const Market = {
       const w = pct === 0 ? 0 : Math.max(2, Math.min(50, (Math.abs(pct) / max) * 50));
       const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
       const side = pct > 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`;
-      const label = r.label || cityName(r.city);
+      const label = cityName(r.city);
       return `<div class="mc-row" title="${esc(`${label}: ${pct > 0 ? "+" : ""}${pct}%`)}">
         <span class="mc-label">${esc(label)}<small>${fmtNum(r.total)}</small></span>
         <span class="mc-track" dir="ltr"><span class="mc-zero"></span>${pct !== 0 ? `<span class="mc-bar ${cls}" style="${side}"></span>` : ""}</span>

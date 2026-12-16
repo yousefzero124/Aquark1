@@ -23,6 +23,51 @@
     ? `<img src="${esc(l.images[0])}" alt="" loading="lazy" onerror="imgFail(this)">`
     : `<span class="img-fallback">${ICONS.house}</span>`}</span>`;
 
+  // رسم صغير لسعر الإعلان عبر الزمن (خط متدرّج + مساحة + نقاط التغيير)
+  function priceSparkHTML(l) {
+    const pts = ListingInsights.history(l);
+    if (pts.length < 2) return "";
+    const per = l.purpose === "rent" ? ` ${t("per_month")}` : "";
+    const first = pts[0].price;
+    const last = pts[pts.length - 1].price;
+    const pct = first ? ((last - first) / first) * 100 : 0;
+    const up = pct >= 0;
+    const W = 300, H = 64, padX = 8, padY = 10;
+    const times = pts.map((p) => new Date(p.at).getTime());
+    const t0 = Math.min(...times), t1 = Math.max(...times);
+    const prices = pts.map((p) => p.price);
+    let lo = Math.min(...prices), hi = Math.max(...prices);
+    if (lo === hi) { lo *= 0.97; hi *= 1.03; }
+    const x = (tm) => (t1 === t0 ? W / 2 : padX + ((tm - t0) / (t1 - t0)) * (W - padX * 2));
+    const y = (p) => padY + (1 - (p - lo) / (hi - lo)) * (H - padY * 2);
+    let d = "";
+    pts.forEach((p, i) => {
+      const px = x(times[i]).toFixed(1), py = y(p.price).toFixed(1);
+      d += i === 0 ? `M${px},${py}` : ` H${px} V${py}`;
+    });
+    const area = `${d} V${H - padY} H${x(times[0]).toFixed(1)} Z`;
+    const lastY = y(last).toFixed(1);
+    const dots = pts.map((p, i) => `<circle class="spark-dot${i === pts.length - 1 ? " last" : ""}" cx="${x(times[i]).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="${i === pts.length - 1 ? 3.4 : 2.1}"><title>${esc(fmtPrice(p.price) + per)}</title></circle>`).join("");
+    const pctTxt = `${pct > 0 ? "+" : ""}${Math.round(pct * 10) / 10}%`;
+    return `<article class="my-price-card ${up ? "up" : "down"}">
+      <header>
+        <strong title="${esc(loc(l.title))}">${esc(loc(l.title))}</strong>
+        <span class="chg-chip ${up ? "up" : "down"}" dir="ltr">${up ? ICONS.chart : ICONS.priceDown}${pctTxt}</span>
+      </header>
+      <svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("chart_my_price_change"))}" style="direction:ltr">
+        <line class="spark-guide" x1="${padX}" x2="${W - padX}" y1="${lastY}" y2="${lastY}"/>
+        <path class="spark-area" d="${area}"/>
+        <path class="spark-line" d="${d}"/>
+        ${dots}
+      </svg>
+      <footer>
+        <span>${esc(t("chart_from"))} <b>${esc(fmtPrice(first))}</b></span>
+        <span>${esc(t("chart_to"))} <b>${esc(fmtPrice(last))}</b></span>
+        <small>${esc(pts.length === 2 ? t("chart_one_change") : t("chart_changes_n", { n: fmtNum(pts.length - 1) }))}</small>
+      </footer>
+    </article>`;
+  }
+
   function render() {
     const mine = Listings.byOwner(me.id);
     const rows = mine.map((l) => {
@@ -64,14 +109,12 @@
           </tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="dash-empty"><p>${esc(t("dash_empty_mine"))}</p>
           <a class="btn btn-primary btn-sm" href="sell">${ICONS.plus}<span>${esc(t("dash_add"))}</span></a></div>`;
-    const changeRows = mine
-      .map((l) => ({ label: loc(l.title), avgChangePct: ListingInsights.pctChange(l), total: ListingInsights.history(l).length }))
-      .filter((r) => r.total >= 2);
-    const changeBlock = changeRows.length
+    const changed = mine.filter((l) => ListingInsights.history(l).length >= 2);
+    const changeBlock = changed.length
       ? `<section class="card dash-sec" id="sec-price-changes">
           <div class="dash-sec-head"><h2>${ICONS.chart}<span>${esc(t("chart_my_price_change"))}</span></h2></div>
           <p class="hint">${esc(t("chart_my_price_change_sub"))}</p>
-          ${Market.priceChangeChart(changeRows)}
+          <div class="my-price-grid">${changed.map(priceSparkHTML).join("")}</div>
         </section>`
       : "";
     $("dashBody").innerHTML = `
