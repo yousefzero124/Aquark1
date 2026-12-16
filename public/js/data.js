@@ -44,8 +44,6 @@ const SERVICE_POIS = [
   { id: "sc4", type: "school", name: { ar: "مدرسة المناخ الابتدائية", en: "Al Manakh Primary School" }, lat: 31.2522, lng: 32.2878 },
   { id: "sc5", type: "school", name: { ar: "مدرسة بورفؤاد الثانوية", en: "Port Fouad Secondary School" }, lat: 31.2482, lng: 32.3238 },
   { id: "sc6", type: "school", name: { ar: "مدرسة السلام الابتدائية", en: "El Salam Primary School" }, lat: 31.2235, lng: 32.2920 },
-  { id: "u1", type: "university", name: { ar: "جامعة بورسعيد", en: "Port Said University" }, lat: 31.2435, lng: 32.3055 },
-  { id: "u2", type: "university", name: { ar: "كلية الهندسة", en: "Faculty of Engineering" }, lat: 31.2445, lng: 32.3068 },
   { id: "u3", type: "university", name: { ar: "كلية التجارة", en: "Faculty of Commerce" }, lat: 31.2495, lng: 32.2945 },
   { id: "u4", type: "university", name: { ar: "كلية الطب", en: "Faculty of Medicine" }, lat: 31.2600, lng: 32.3050 },
   { id: "u5", type: "university", name: { ar: "المعهد العالي للهندسة والتكنولوجيا", en: "Higher Technological Institute" }, lat: 31.2465, lng: 32.2830 },
@@ -59,7 +57,6 @@ const SERVICE_POIS = [
   { id: "hw2", type: "highway", name: { ar: "كورنيش بورسعيد", en: "Port Said Corniche" }, lat: 31.2668, lng: 32.3005 },
   { id: "hw3", type: "highway", name: { ar: "محور 23 يوليو", en: "23rd of July Axis" }, lat: 31.2605, lng: 32.3078 },
   { id: "hw4", type: "highway", name: { ar: "طريق بورسعيد دمياط", en: "Port Said–Damietta Road" }, lat: 31.2360, lng: 32.3185 },
-  { id: "hw5", type: "highway", name: { ar: "طريق قناة السويس", en: "Suez Canal Road" }, lat: 31.2420, lng: 32.3120 },
   { id: "hw6", type: "highway", name: { ar: "محور السلام", en: "El Salam Axis" }, lat: 31.2205, lng: 32.2870 },
 ];
 
