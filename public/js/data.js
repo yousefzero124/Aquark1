@@ -327,26 +327,36 @@ const SEED_LISTINGS = [
     office: ["1497366216548-37526070297c", "1497366811353-6870744d04b2", "1497215728101-856f4ea42174", "1504384308090-c894fdcc538d", "1462826303086-329426d1aef5", "1486406146926-c627a92ad1ab"],
     land: ["1500382017468-9049fed747ef"],
   };
-  const photos = (type) => {
+  const usedPhotos = new Set();
+  const GALLERY = [...PH.modest, ...PH.interior];
+  const takePhotos = (pool, n) => {
+    const fresh = pool.filter((id) => !usedPhotos.has(id));
+    const out = [];
+    while (out.length < n && fresh.length) out.push(fresh.splice(Math.floor(rnd() * fresh.length), 1)[0]);
+    while (out.length < n) out.push(pick(pool));
+    out.forEach((id) => usedPhotos.add(id));
+    return out;
+  };
+  const photos = (type, lux) => {
     const set = {
       apartment: () => {
-        const cover = rnd() < 0.45 ? pick(PH.ordinaryBuildings) : pick(PH.modest);
-        return [cover, ...pickN(PH.modest, 2)];
+        const cover = takePhotos(lux ? [...PH.modern, ...PH.ordinaryHomes] : (rnd() < 0.45 ? PH.ordinaryBuildings : PH.modest), 1);
+        return [...cover, ...takePhotos(GALLERY, 2)];
       },
       villa: () => {
-        const cover = rnd() < 0.5 ? pick(PH.ordinaryHomes) : pick(PH.villa);
-        return [cover, ...pickN(rnd() < 0.5 ? PH.modest : PH.interior, 2)];
+        const cover = takePhotos(lux ? PH.pool : (rnd() < 0.5 ? PH.ordinaryHomes : PH.villa), 1);
+        return [...cover, ...takePhotos(rnd() < 0.5 ? GALLERY : PH.interior, 2)];
       },
       duplex: () => {
-        const cover = rnd() < 0.4 ? pick(PH.ordinaryHomes) : pick(PH.modern);
-        return [cover, ...pickN(PH.modest, 2)];
+        const cover = takePhotos(rnd() < 0.4 ? PH.ordinaryHomes : PH.modern, 1);
+        return [...cover, ...takePhotos(GALLERY, 2)];
       },
-      chalet: () => [pick(rnd() < 0.35 ? PH.ordinaryBuildings : PH.pool), ...pickN(PH.modest, 1)],
+      chalet: () => [...takePhotos(rnd() < 0.35 ? PH.ordinaryBuildings : PH.pool, 1), ...takePhotos(GALLERY, 1)],
       office: () => {
-        const cover = rnd() < 0.35 ? pick(PH.ordinaryBuildings) : pick(PH.office);
-        return [cover, pick(PH.office)];
+        const cover = takePhotos(rnd() < 0.35 ? PH.ordinaryBuildings : PH.office, 1);
+        return [...cover, ...takePhotos(PH.office, 1)];
       },
-      land: () => [PH.land[0]],
+      land: () => takePhotos(PH.land, 1),
     }[type]();
     return set.map(img);
   };
@@ -393,12 +403,12 @@ const SEED_LISTINGS = [
   const OWNERS = ["محمد السيد", "أحمد عبد الرحمن", "محمود حسن", "مصطفى إبراهيم", "علي فتحي", "عمرو سعيد", "خالد نبيل", "طارق شوقي", "ياسر منصور", "هشام فاروق", "إسلام رضا", "شريف عزت", "وليد جمال", "أيمن صلاح", "حسام الدين", "رامي عاطف", "تامر سامي", "سامح وجدي", "ماجد يسري", "عادل زكي", "فاطمة علي", "مريم أحمد", "دينا مصطفى", "رانيا محمود", "هبة سمير", "نورا عادل", "إيمان حسين", "شيماء خالد", "آية طارق", "ريهام فؤاد", "منة الله شريف", "ياسمين رأفت", "عقارات القناة", "بورسعيد هومز", "الدلتا للتسويق العقاري", "مكتب الصفوة العقاري", "شركة النخبة", "المتحدة للاستثمار العقاري"];
 
   const PLAN = [
-    ["apartment", "sale", 64], ["apartment", "rent", 46],
-    ["villa", "sale", 14], ["villa", "rent", 6],
-    ["duplex", "sale", 15], ["duplex", "rent", 7],
-    ["chalet", "sale", 8], ["chalet", "rent", 10],
-    ["office", "sale", 7], ["office", "rent", 11],
-    ["land", "sale", 12],
+    ["apartment", "sale", 14], ["apartment", "rent", 10],
+    ["villa", "sale", 3], ["villa", "rent", 1],
+    ["duplex", "sale", 3], ["duplex", "rent", 1],
+    ["chalet", "sale", 2], ["chalet", "rent", 2],
+    ["office", "sale", 1], ["office", "rent", 2],
+    ["land", "sale", 2],
   ];
   const TYPE_F = { apartment: 1, duplex: 1.05, villa: 1.1, chalet: 1.15, office: 1.3, land: 0.45 };
   const BASE_DAY = Date.UTC(2026, 10, 20);
@@ -527,7 +537,7 @@ const SEED_LISTINGS = [
       price, size, beds, baths,
       lat: Math.round(Math.min(cLat + (rnd() - 0.5) * 0.009, LIMIT[city]?.maxLat ?? 90) * 1e4) / 1e4,
       lng: Math.round(Math.min(Math.max(cLng + (rnd() - 0.5) * 0.011, LIMIT[city]?.minLng ?? -180), LIMIT[city]?.maxLng ?? 180) * 1e4) / 1e4,
-      images: photos(type),
+      images: photos(type, !!(finish && (finish.f >= 1.12 || seaView))),
       desc: D[type](),
       owner: pick(OWNERS),
       phone: `010000${String(100 + i).padStart(5, "0")}`,
