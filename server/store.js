@@ -38,6 +38,25 @@ const TABLES = {
   rate_limits: { pk: ["key"], cols: { key: "TEXT", n: "INT NOT NULL", reset_at: "BIGINT NOT NULL" } },
 };
 
+// علاقات المفاتيح الأجنبية (FK) الحقيقية في PostgreSQL.
+// ملحوظة: moderation و favorites.listing_id مش موجودين هنا لأنهم ممكن يشيروا
+// لإعلانات تجريبية (s1… / g1…) مش متسجلة في قاعدة البيانات أصلًا.
+const RELATIONS = [
+  { table: "listings", col: "owner_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "favorites", col: "user_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "notifications", col: "user_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "notifications", col: "listing_id", ref: "listings", refCol: "id", onDelete: "SET NULL" },
+  { table: "conversations", col: "listing_id", ref: "listings", refCol: "id", onDelete: "CASCADE", index: true },
+  { table: "conversations", col: "buyer_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "conversations", col: "seller_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "messages", col: "conversation_id", ref: "conversations", refCol: "id", onDelete: "CASCADE" },
+  { table: "messages", col: "sender_id", ref: "users", refCol: "id", onDelete: "CASCADE", index: true },
+  { table: "saved_searches", col: "user_id", ref: "users", refCol: "id", onDelete: "CASCADE" },
+  { table: "password_resets", col: "email", ref: "users", refCol: "email", onDelete: "CASCADE" },
+  { table: "listing_media", col: "listing_id", ref: "listings", refCol: "id", onDelete: "CASCADE" },
+  { table: "price_history", col: "listing_id", ref: "listings", refCol: "id", onDelete: "CASCADE" },
+];
+
 function spec(table) {
   const s = TABLES[table];
   if (!s) throw new Error(`Unknown table ${table}`);
@@ -250,6 +269,27 @@ async function buildPg(q) {
     }
     for (const [col, type] of Object.entries(s.cols)) {
       if (!have[table].has(col)) await q(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${type.replace(/\s+NOT NULL/i, "")}`);
+    }
+  }
+
+  // المفاتيح الأجنبية (FK): NOT VALID الأول عشان مفيش داتا قديمة تتمسح،
+  // وبعدها VALIDATE — لو الداتا القديمة سليمة العلاقة بتبقى كاملة ومفروضة.
+  // أي فشل هنا بيتسجّل تحذير بس ومش بيوقف تشغيل الموقع.
+  for (const r of RELATIONS) {
+    const name = `${r.table}_${r.col}_fkey`;
+    try {
+      const exists = await q("SELECT 1 FROM pg_constraint WHERE conname = $1 AND conrelid = $2::regclass", [name, r.table]);
+      if (!exists.length) {
+        await q(`ALTER TABLE ${r.table} ADD CONSTRAINT ${name} FOREIGN KEY (${r.col}) REFERENCES ${r.ref} (${r.refCol}) ON DELETE ${r.onDelete} NOT VALID`);
+      }
+      try {
+        await q(`ALTER TABLE ${r.table} VALIDATE CONSTRAINT ${name}`);
+      } catch (e) {
+        console.warn(`[db] ${name} added but old rows not validated: ${e.message}`);
+      }
+      if (r.index) await q(`CREATE INDEX IF NOT EXISTS ${r.table}_${r.col}_fk_idx ON ${r.table} (${r.col})`);
+    } catch (e) {
+      console.warn(`[db] foreign key ${name} skipped: ${e.message}`);
     }
   }
 
