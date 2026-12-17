@@ -291,6 +291,8 @@ PostgreSQL على Neon. الجداول **بتتعمل لوحدها** أول ما
 
 > على جهازك نفس الجداول بتتحفظ في `data/db.json`.
 
+> شكل العلاقات بين الجداول (ERD): [docs/database-erd.svg](docs/database-erd.svg) — والكود النصي في [docs/database-erd.md](docs/database-erd.md).
+
 ---
 
 ## 8) الـ API (روابط السيرفر)
