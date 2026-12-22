@@ -791,34 +791,6 @@ textarea.input { min-height: 120px; resize: vertical; }
   flex-shrink: 0;
 }
 .gallery-thumbs img.active { border-color: var(--yellow); }
-.gallery-credit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 10px 28px 2px;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.gallery-credit:empty { display: none; }
-.gc-real {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--yellow-soft);
-  color: var(--yellow);
-  border: 1px solid var(--yellow-line);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-weight: 800;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.gc-real .ic { font-size: 11px; }
-.gc-cap { color: var(--ink-2); }
-.gc-meta a { color: var(--yellow); text-decoration: underline; text-underline-offset: 2px; }
-.gc-meta a:hover { color: var(--yellow-hover); }
 .detail-grid { display: grid; grid-template-columns: 1fr 260px; gap: 24px; }
 .detail-head h2 { margin: 0 0 4px; font-size: 24px; }
 .detail-price { font-size: 26px; font-weight: 800; margin: 10px 0; }

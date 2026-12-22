@@ -10,7 +10,6 @@ const ICONS = {
   office: LI("briefcase-business"),
   land: LI("land-plot"),
   pin: LI("map-pin"),
-  camera: LI("camera"),
   bed: LI("bed-double"),
   bath: LI("bath"),
   area: LI("scan"),
@@ -1714,14 +1713,6 @@ function listingInsightHTML(l, coords) {
     </div>`;
 }
 
-function photoCreditHTML(src) {
-  const c = (typeof REAL_PHOTO_CREDITS !== "undefined") && REAL_PHOTO_CREDITS[src];
-  if (!c) return "";
-  return `<span class="gc-real">${ICONS.camera}${esc(t("real_photo"))}</span>
-    <span class="gc-cap">${esc(loc(c.cap))}</span>
-    <span class="gc-meta">${esc(t("photo_by", { by: c.by }))} · <a href="${esc(c.licenseUrl)}" target="_blank" rel="noopener">${esc(c.license)}</a> · <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(t("photo_source"))}</a></span>`;
-}
-
 function openDetails(id) {
   const l = Listings.get(id);
   if (!l) return;
@@ -1738,8 +1729,7 @@ function openDetails(id) {
   const gallery = images.length
     ? `<div class="gallery-main"><img id="galleryMain" src="${esc(images[0])}" alt="" onerror="imgFail(this)">${panoBtn}</div>
        ${images.length > 1 ? `<div class="gallery-thumbs">${images.map((src, i) =>
-          `<img src="${esc(src)}" data-src="${esc(src)}" class="${i === 0 ? "active" : ""}" alt="" onerror="this.remove()">`).join("")}</div>` : ""}
-       <div class="gallery-credit" id="galleryCredit">${photoCreditHTML(images[0])}</div>`
+          `<img src="${esc(src)}" data-src="${esc(src)}" class="${i === 0 ? "active" : ""}" alt="" onerror="this.remove()">`).join("")}</div>` : ""}`
     : `<div class="gallery-main"><div class="img-fallback">${ICONS.house}</div>${panoBtn}</div>`;
 
   let investBox = "";
@@ -1841,8 +1831,6 @@ function openDetails(id) {
     thumb.addEventListener("click", () => {
       const main = el.querySelector("#galleryMain");
       if (main) main.src = thumb.dataset.src;
-      const credit = el.querySelector("#galleryCredit");
-      if (credit) credit.innerHTML = photoCreditHTML(thumb.dataset.src);
       el.querySelectorAll(".gallery-thumbs img").forEach((x) => x.classList.toggle("active", x === thumb));
     });
   });
