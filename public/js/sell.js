@@ -309,14 +309,13 @@
     $("sBaths").value = l.baths || 0;
     $("sDesc").value = loc(l.desc);
     $("sPhone").value = l.phone || "";
-    images = (l.images || []).map((src, i) => ({ src, keep: `keep:${i}` }));
+    images = (l.images || []).map((src, i) => {
+      const m = seed && src.match(/^\/api\/media\/[^/]+\/(\d+)/);
+      return m ? { src, media: Number(m[1]) } : { src, keep: `keep:${i}` };
+    });
     renderThumbs();
     if (l.pano) { pano = { src: l.pano, keep: true }; renderPano(); }
     if (l.video) { video = { value: "keep", preview: l.video }; renderVideo(); }
-    if (seed) {
-      // إعلان ديمو: الصور والبانوراما والفيديو جايين من ملفات الموقع ومش بيتعدلوا من هنا
-      ["sImages", "sPano", "sVideo"].forEach((id) => $(id).closest(".card").classList.add("hidden"));
-    }
     if (hasCoords(l)) picked = [l.lat, l.lng];
     aiRefresh();
     mapReady.then(() => { if (picked && pickerMap) { setPicked(picked); pickerMap.setView(picked, 16); } });
@@ -402,7 +401,16 @@
       put("purpose", purpose, editing.purpose);
       put("phone", phone, editing.phone || "");
       if (picked) { put("lat", picked[0], editing.lat); put("lng", picked[1], editing.lng); }
+      const mediaBody = {
+        images: images.map((im) => im.data ? { data: im.data } : im.media != null ? { media: im.media } : im.src),
+        pano: pano ? (pano.keep ? pano.src : pano.data) : null,
+      };
+      if (!video) mediaBody.video = null;
+      else if (video.value !== "keep") mediaBody.video = video.value;
+      if (JSON.stringify(mediaBody).length > 4.3 * 1024 * 1024) return showErr("err_upload_big");
       try {
+        const mediaRes = await Api.call("PUT", `/api/admin/seed-media/${encodeURIComponent(editing.id)}`, mediaBody);
+        if (mediaRes && mediaRes.edits) Moderation.map[editing.id] = { ...(Moderation.map[editing.id] || {}), edits: mediaRes.edits };
         if (Object.keys(edits).length) await Moderation.setEdits(editing.id, edits);
         if (payload.sold !== !!editing.sold) {
           await Moderation.setSold(editing.id, payload.sold, payload.sold ? { saleResult: payload.saleResult, soldPrice: payload.soldPrice } : null);

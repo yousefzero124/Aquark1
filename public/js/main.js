@@ -386,6 +386,7 @@ const Moderation = {
     return m && key in m ? !!m[key] : !!fallback;
   },
   isHidden(id) { return this._flag(id, "hidden", false); },
+  isDeleted(id) { return this._flag(id, "deleted", false); },
   isVerified(l) { return this._flag(l.id, "verified", l.verified); },
   isFeatured(l) { return this._flag(l.id, "featured", l.featured); },
   async set(id, patch) {
@@ -401,6 +402,7 @@ const Moderation = {
     emit("listings:changed");
   },
   setHidden(id, on) { return this.set(id, { hidden: !!on }); },
+  setDeleted(id, on) { return this.set(id, { deleted: !!on }); },
   setFeatured(id, on) { return this.set(id, { featured: !!on }); },
   setVerified(id, on) { return this.set(id, { verified: !!on }); },
   setEdits(id, edits) {
@@ -444,6 +446,9 @@ const Listings = {
       if (e.city) out.city = e.city;
       if (e.purpose) out.purpose = e.purpose;
       if (e.lat != null && e.lng != null) { out.lat = Number(e.lat); out.lng = Number(e.lng); }
+      if (Array.isArray(e.images)) out.images = e.images;
+      if ("pano" in e) out.pano = e.pano || null;
+      if ("video" in e) out.video = e.video || null;
       out.edited = true;
     }
     if (hasSold) {
@@ -461,7 +466,7 @@ const Listings = {
       .map((l) => this._merged(l))
       .filter((l) => !saleExpired(l, now));
   },
-  all() { return this.everything().filter((l) => !Moderation.isHidden(l.id)); },
+  all() { return this.everything().filter((l) => !Moderation.isHidden(l.id) && !Moderation.isDeleted(l.id)); },
   get(id) { return this.everything().find((l) => l.id === id) || null; },
   isSeed(id) { return SEED_LISTINGS.some((l) => l.id === id); },
   byOwner(ownerId) { return this.everything().filter((l) => l.ownerId === ownerId); },
@@ -489,6 +494,12 @@ const Listings = {
   },
   async update(id, payload) {
     const { listing } = await Api.call("PUT", `/api/listings/${encodeURIComponent(id)}`, payload);
+    this.server = this.server.map((l) => (l.id === id ? listing : l));
+    this._store();
+    return listing;
+  },
+  async resetHistory(id) {
+    const { listing } = await Api.call("POST", `/api/listings/${encodeURIComponent(id)}/reset-history`, {});
     this.server = this.server.map((l) => (l.id === id ? listing : l));
     this._store();
     return listing;
@@ -1860,6 +1871,22 @@ function openDetails(id) {
       el.querySelectorAll(".gallery-thumbs img").forEach((x) => x.classList.toggle("active", x === thumb));
     });
   });
+  el.addEventListener("click", async (e) => {
+    const reset = e.target.closest("[data-reset-history]");
+    if (!reset) return;
+    if (!confirm(t("reset_history_confirm"))) return;
+    reset.disabled = true;
+    try {
+      await Listings.resetHistory(reset.dataset.resetHistory);
+      toast(t("reset_history_done"), "success");
+      const section = el.querySelector(".price-history");
+      const fresh = Listings.get(reset.dataset.resetHistory);
+      if (section && fresh) { section.outerHTML = priceHistoryHTML(fresh); bindPriceChart(el); }
+    } catch (err) {
+      reset.disabled = false;
+      toast(t(err.message), "error");
+    }
+  });
   const favBtn = el.querySelector("[data-fav-modal]");
   favBtn.addEventListener("click", () => {
     const on = handleFav(l.id);
@@ -2055,6 +2082,7 @@ function priceHistoryHTML(l) {
       <div class="ph-head">
         <h3>${ICONS.history} ${esc(t("hist_title"))}</h3>
         ${trend}
+        ${Auth.current() && Auth.current().role === "admin" && !Listings.isSeed(l.id) ? `<button type="button" class="btn btn-ghost btn-sm ph-reset" data-reset-history="${esc(l.id)}">${ICONS.history}${esc(t("reset_history"))}</button>` : ""}
       </div>
       ${pts.length > 1 ? `
       <div class="ph-chart">

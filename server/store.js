@@ -19,8 +19,10 @@ const TABLES = {
     },
   },
   listing_media: { pk: ["listing_id", "slot"], cols: { listing_id: "TEXT", slot: "TEXT", mime: "TEXT", data: "TEXT" } },
+  // وسائط إعلانات الديمو بعد تعديل الأدمن (من غير FK لأن الديمو مش متخزن في listings)
+  seed_media: { pk: ["listing_id", "slot"], cols: { listing_id: "TEXT", slot: "TEXT", mime: "TEXT", data: "TEXT" } },
   price_history: { pk: ["id"], index: ["listing_id"], cols: { id: "TEXT", listing_id: "TEXT NOT NULL", price: "BIGINT NOT NULL", created_at: "TIMESTAMPTZ" } },
-  moderation: { pk: ["listing_id"], cols: { listing_id: "TEXT", hidden: "BOOLEAN", featured: "BOOLEAN", verified: "BOOLEAN", sold: "BOOLEAN", sold_at: "TIMESTAMPTZ", sold_price: "BIGINT", sale_result: "TEXT", edits: "JSONB" } },
+  moderation: { pk: ["listing_id"], cols: { listing_id: "TEXT", hidden: "BOOLEAN", featured: "BOOLEAN", verified: "BOOLEAN", sold: "BOOLEAN", sold_at: "TIMESTAMPTZ", sold_price: "BIGINT", sale_result: "TEXT", edits: "JSONB", deleted: "BOOLEAN" } },
   favorites: { pk: ["user_id", "listing_id"], index: ["listing_id"], cols: { user_id: "TEXT", listing_id: "TEXT", created_at: "TIMESTAMPTZ" } },
   notifications: {
     pk: ["id"], index: ["user_id"],

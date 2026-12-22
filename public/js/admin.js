@@ -239,7 +239,7 @@
 
   let listingQuery = "";
   let statusFilter = "";
-  $("statusFilter").innerHTML = [["", "st_all"], ["visible", "st_visible"], ["hidden", "st_hidden"], ["featured", "st_featured"], ["sold", "st_sold"], ["unsold", "st_unsold"], ["stagnant", "st_stagnant"]]
+  $("statusFilter").innerHTML = [["", "st_all"], ["visible", "st_visible"], ["hidden", "st_hidden"], ["deleted", "st_deleted"], ["featured", "st_featured"], ["sold", "st_sold"], ["unsold", "st_unsold"], ["stagnant", "st_stagnant"]]
     .map(([v, key]) => `<button type="button" data-status="${v}">${esc(t(key))}</button>`).join("");
 
   function renderListings() {
@@ -247,6 +247,9 @@
     const list = Listings.everything()
       .filter((l) => {
         const hidden = Moderation.isHidden(l.id);
+        const deleted = Moderation.isDeleted(l.id);
+        if (statusFilter === "deleted" && !deleted) return false;
+        if (statusFilter !== "deleted" && deleted) return false;
         if (statusFilter === "visible" && hidden) return false;
         if (statusFilter === "hidden" && !hidden) return false;
         if (statusFilter === "featured" && !Moderation.isFeatured(l)) return false;
@@ -267,6 +270,7 @@
       const featured = Moderation.isFeatured(l);
       const verified = Moderation.isVerified(l);
       const seed = Listings.isSeed(l.id);
+      const deleted = Moderation.isDeleted(l.id);
       return `<tr class="${hidden ? "is-hidden" : ""}">
         <td><div class="cell-listing">
           <span class="mini-thumb">${l.images && l.images[0] ? `<img src="${esc(l.images[0])}" alt="" loading="lazy" onerror="imgFail(this)">` : `<span class="img-fallback">${ICONS.house}</span>`}</span>
@@ -278,6 +282,7 @@
         <td><div class="chip-stack">
           ${ListingInsights.statusChips(l)}
           <span class="status-chip ${hidden ? "off" : "on"}">${esc(t(hidden ? "st_hidden" : "st_visible"))}</span>
+          ${deleted ? `<span class="status-chip off">${esc(t("st_deleted"))}</span>` : ""}
           ${featured ? `<span class="status-chip featured">${ICONS.star}${esc(t("st_featured"))}</span>` : ""}
           ${verified ? `<span class="status-chip featured">${ICONS.verified}${esc(t("verified"))}</span>` : ""}
         </div></td>
@@ -288,7 +293,9 @@
           <button type="button" class="btn btn-outline btn-sm" data-verify="${esc(l.id)}">${esc(t(verified ? "unverify" : "verify"))}</button>
           <button type="button" class="btn btn-outline btn-sm" data-feature="${esc(l.id)}">${esc(t(featured ? "unfeature" : "feature"))}</button>
           <button type="button" class="btn btn-outline btn-sm" data-hide="${esc(l.id)}">${esc(t(hidden ? "show" : "hide"))}</button>
-          ${seed ? "" : `<button type="button" class="btn btn-danger btn-sm" data-del-listing="${esc(l.id)}">${esc(t("delete"))}</button>`}
+          ${seed && deleted
+            ? `<button type="button" class="btn btn-outline btn-sm" data-restore-listing="${esc(l.id)}">${ICONS.eye}<span>${esc(t("restore"))}</span></button>`
+            : `<button type="button" class="btn btn-danger btn-sm" data-del-listing="${esc(l.id)}">${esc(t("delete"))}</button>`}
         </div></td>
       </tr>`;
     }).join("") : `<tr><td colspan="5" class="empty-cell">${esc(t("no_results"))}</td></tr>`;
@@ -305,9 +312,10 @@
     const d = e.target.closest("[data-del-listing]");
     const v = e.target.closest("[data-verify]");
     const soldBtn = e.target.closest("[data-toggle-sold]");
-    const btn = v || f || h || d || soldBtn;
+    const rs = e.target.closest("[data-restore-listing]");
+    const btn = v || f || h || d || soldBtn || rs;
     if (!btn) return;
-    if (d && (Listings.isSeed(d.dataset.delListing) || !confirm(t("confirm_delete")))) return;
+    if (d && !confirm(t("confirm_delete"))) return;
     btn.disabled = true;
     try {
       if (soldBtn) {
@@ -335,8 +343,12 @@
         const on = !Moderation.isHidden(h.dataset.hide);
         await Moderation.setHidden(h.dataset.hide, on);
         toast(t(on ? "listing_hidden" : "listing_shown"), "success");
+      } else if (rs) {
+        await Moderation.setDeleted(rs.dataset.restoreListing, false);
+        toast(t("restored"), "success");
       } else if (d) {
-        await Listings.remove(d.dataset.delListing);
+        if (Listings.isSeed(d.dataset.delListing)) await Moderation.setDeleted(d.dataset.delListing, true);
+        else await Listings.remove(d.dataset.delListing);
         toast(t("deleted"));
       }
     } catch (err) {

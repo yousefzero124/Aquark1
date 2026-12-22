@@ -2667,6 +2667,7 @@ html:not(.fx-init) :is(.hero-video h1, .section-head h2, .page-head h1, .auth-ca
 
 .price-history { margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; background: var(--bg-soft); }
 .ph-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.ph-reset { margin-inline-start: auto; }
 .ph-head h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
 .ph-head h3 .ic { color: var(--yellow); }
 .ph-trend { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }

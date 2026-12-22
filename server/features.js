@@ -306,6 +306,7 @@ module.exports = function features(h) {
         if (m.sold_price != null) x.soldPrice = Number(m.sold_price);
         if (m.sale_result != null) x.saleResult = m.sale_result;
         if (m.edits && typeof m.edits === "object") x.edits = m.edits;
+        if (m.deleted != null) x.deleted = !!m.deleted;
         moderation[m.listing_id] = x;
       });
       const byListing = {};
@@ -412,11 +413,87 @@ module.exports = function features(h) {
       return { ok: true };
     },
 
+    // تصفير تاريخ السعر (أدمن فقط): بيمسح كل الأسعار القديمة ويسيب السعر الحالي بس.
+    // مفيد لو الإعلان اتحط بسعر غلط الأول وبعدين اتعدّل فظهرت زيادة سعرية مش منطقية.
+    async "POST /api/listings/:id/reset-history"({ req, store, params }) {
+      const me = await requireUser(req, store);
+      if (me.role !== "admin") fail(403, "err_forbidden");
+      const l = await store.get("listings", { id: params.id });
+      if (!l) fail(404, "err_not_found");
+      await store.remove("price_history", { listing_id: l.id });
+      await store.insert("price_history", { id: newId("p"), listing_id: l.id, price: l.price, created_at: now() });
+      return { listing: await freshListing(store, l.id) };
+    },
+
     async "GET /api/media/:id/:slot"({ store, params }) {
       if (!/^(?:[0-5]|pano)$/.test(params.slot)) fail(404, "err_not_found");
-      const m = await store.get("listing_media", { listing_id: params.id, slot: params.slot });
+      let m = await store.get("listing_media", { listing_id: params.id, slot: params.slot });
+      if (!m) m = await store.get("seed_media", { listing_id: params.id, slot: params.slot });
       if (!m) fail(404, "err_not_found");
       return { raw: Buffer.from(m.data, "base64"), type: m.mime, cache: "public, max-age=31536000, s-maxage=31536000, immutable" };
+    },
+
+    // وسائط إعلانات الديمو (أدمن فقط): بتعيد بناء صور/بانوراما الإعلان في seed_media
+    // وبتسجّل الناتج في تعديلات الأدمن، فالتغيير بيظهر لكل الزوار.
+    async "PUT /api/admin/seed-media/:id"({ req, body, store, params }) {
+      const me = await requireUser(req, store);
+      if (me.role !== "admin") fail(403, "err_forbidden");
+      if (!SEED_RE.test(params.id)) fail(404, "err_not_found");
+      await limit(`seed-media:${me.id}`, 40, 60 * 60 * 1000);
+      const id = params.id;
+      const cur = (await store.get("moderation", { listing_id: id })) || {};
+      const edits = { ...(cur.edits || {}) };
+      const old = {};
+      for (const row of await store.find("seed_media", { listing_id: id })) old[row.slot] = row;
+      for (let i = 0; i < MAX_IMAGES; i++) await store.remove("seed_media", { listing_id: id, slot: String(i) });
+      await store.remove("seed_media", { listing_id: id, slot: "pano" });
+      const mediaV = Date.now().toString(36);
+      const items = Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : [];
+      const urls = [];
+      let slot = 0;
+      for (const it of items) {
+        if (typeof it === "string" && /^assets\/listings\/[A-Za-z0-9._-]+\.jpg$/.test(it)) { urls.push(it); continue; }
+        const kept = it && it.media != null ? old[String(Number(it.media))] : null;
+        if (kept) {
+          await store.insert("seed_media", { listing_id: id, slot: String(slot), mime: kept.mime, data: kept.data });
+          urls.push(`/api/media/${id}/${slot}?v=${mediaV}`); slot++; continue;
+        }
+        if (it && typeof it.data === "string") {
+          const c = cleanImage(it.data, MAX_IMAGE_CHARS);
+          await store.insert("seed_media", { listing_id: id, slot: String(slot), ...c });
+          urls.push(`/api/media/${id}/${slot}?v=${mediaV}`); slot++; continue;
+        }
+        fail(400, "err_generic");
+      }
+      edits.images = urls;
+      if (body.pano === null) edits.pano = null;
+      else if (typeof body.pano === "string" && body.pano.startsWith("data:")) {
+        const c = cleanImage(body.pano, MAX_PANO_CHARS);
+        await store.insert("seed_media", { listing_id: id, slot: "pano", ...c });
+        edits.pano = `/api/media/${id}/pano?v=${mediaV}`;
+      } else if (typeof body.pano === "string" && body.pano.startsWith("assets/")) {
+        edits.pano = body.pano;
+      } else if (typeof body.pano === "string" && body.pano.startsWith(`/api/media/${id}/pano`)) {
+        if (old.pano) {
+          await store.insert("seed_media", { listing_id: id, slot: "pano", mime: old.pano.mime, data: old.pano.data });
+          edits.pano = `/api/media/${id}/pano?v=${mediaV}`;
+        } else edits.pano = null;
+      }
+      if (body.video === null) edits.video = null;
+      else if (typeof body.video === "string" && body.video && body.video !== "keep") edits.video = video.clean(body.video, fail, [me.id]);
+      await store.upsert("moderation", {
+        listing_id: id,
+        hidden: cur.hidden ?? null,
+        featured: cur.featured ?? null,
+        verified: cur.verified ?? null,
+        sold: cur.sold ?? null,
+        sold_at: cur.sold_at ?? null,
+        sold_price: cur.sold_price ?? null,
+        sale_result: cur.sale_result ?? null,
+        deleted: cur.deleted ?? null,
+        edits,
+      });
+      return { edits };
     },
 
     async "PATCH /api/admin/moderation/:id"({ req, body, store, params }) {
@@ -430,8 +507,10 @@ module.exports = function features(h) {
       ["hidden", "featured", "verified"].forEach((k) => { if (typeof body[k] === "boolean") patch[k] = body[k]; });
       const hasSold = typeof body.sold === "boolean";
       const hasEdits = body.edits !== undefined;
+      const hasDeleted = typeof body.deleted === "boolean";
       if (hasEdits && !found.seed) fail(400, "err_generic");
-      if (!Object.keys(patch).length && !hasSold && !hasEdits) fail(400, "err_generic");
+      if (hasDeleted && !found.seed) fail(400, "err_generic");
+      if (!Object.keys(patch).length && !hasSold && !hasEdits && !hasDeleted) fail(400, "err_generic");
       const nowT = now();
       let modSold = cur.sold ?? null;
       let modSoldAt = cur.sold_at ?? null;
@@ -473,6 +552,7 @@ module.exports = function features(h) {
         sold_price: modSoldPrice,
         sale_result: modSaleResult,
         edits: modEdits,
+        deleted: hasDeleted ? body.deleted : cur.deleted ?? null,
       });
       if (!found.seed) {
         const l = found.listing;
