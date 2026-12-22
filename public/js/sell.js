@@ -364,6 +364,12 @@
       payload.video = video ? video.value : null;
     }
     if (JSON.stringify(payload).length > 4.3 * 1024 * 1024) return showErr("err_upload_big");
+    if (editing && payload.sold && !editing.sold) {
+      const sale = await SoldPrompt.ask(editing);
+      if (!sale) return;
+      payload.saleResult = sale.saleResult;
+      payload.soldPrice = sale.soldPrice;
+    }
 
     const btn = $("submitBtn");
     btn.disabled = true;

@@ -148,7 +148,7 @@
             ${reasons.length ? `<div class="cmp-why"><span>${esc(t("compare_why"))}</span>${reasons.map((m) => `<span class="cmp-why-chip">${ICONS.check}${esc(t(m.why))}</span>`).join("")}</div>` : ""}
           </div>
           <div class="cmp-winner-score">
-            <strong>${pct[winner]}</strong><small>/100</small>
+            <strong>${pct[winner]}</strong><small>/100 · ${pct[winner]}%</small>
             <span>${esc(t("compare_score"))}</span>
           </div>
         </section>`;
@@ -165,9 +165,9 @@
             ${i === winner ? `<span class="cmp-badge">${ICONS.trophy}${esc(t("compare_best_overall"))}</span>` : ""}
           </div>
           <strong class="cmp-head-title" data-prop-id="${esc(l.id)}">${esc(loc(l.title))}</strong>
-          <div class="cmp-meter" title="${esc(t("compare_score"))}: ${pct[i]}/100">
+          <div class="cmp-meter" title="${esc(t("compare_score"))}: ${pct[i]}/100 · ${pct[i]}%">
             <span class="cmp-meter-bar"><span style="width:${pct[i]}%"></span></span>
-            <b>${pct[i]}</b>
+            <b>${pct[i]}<small>/100 · ${pct[i]}%</small></b>
           </div>
           <button type="button" class="btn btn-outline btn-sm" data-prop-id="${esc(l.id)}">${esc(t("view"))}</button>
         </div>

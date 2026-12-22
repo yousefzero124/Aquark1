@@ -58,14 +58,18 @@ const GeoMap = {
   _googleReady: null,
   loadGoogle() {
     if (this._googleReady) return this._googleReady;
-    const key = AQARAK_CONFIG.GOOGLE_MAPS_API_KEY.trim();
+    const key = ((window.AQARAK_CONFIG && AQARAK_CONFIG.GOOGLE_MAPS_API_KEY) || "").trim();
+    if (!key) return Promise.reject(new Error("Google Maps API key is missing"));
     this._googleReady = new Promise((resolve, reject) => {
       window.__aqarakMapsReady = resolve;
       const params = new URLSearchParams({
         key, v: "weekly", language: Lang.get(), region: "EG",
         libraries: "marker,places", loading: "async", callback: "__aqarakMapsReady",
       });
-      loadScript(`https://maps.googleapis.com/maps/api/js?${params}`).catch(reject);
+      loadScript(`https://maps.googleapis.com/maps/api/js?${params}`).catch((err) => {
+        this._googleReady = null;
+        reject(err);
+      });
     });
     return this._googleReady;
   },
@@ -108,7 +112,12 @@ const GeoMap = {
     overlay.draw = () => {};
     overlay.onRemove = () => {};
     overlay.setMap(map);
-    await new Promise((r) => google.maps.event.addListenerOnce(map, "idle", r));
+    await new Promise((r) => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; r(); } };
+      google.maps.event.addListenerOnce(map, "idle", finish);
+      setTimeout(finish, 2500);
+    });
 
     const style = {
       strokeColor: SHAPE_STYLE.stroke, strokeWeight: SHAPE_STYLE.weight,

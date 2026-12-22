@@ -79,7 +79,7 @@
     const marketStats = Market.districtStats(visible);
     const best = Market.bestDistricts(visible);
     $("marketKpis").innerHTML = Market.summaryCards(visible);
-    $("priceChangeChart").innerHTML = Market.priceChangeChart(marketStats);
+    $("priceChangeChart").innerHTML = Market.priceChangeChart(marketStats, visible);
     $("bestDistricts").innerHTML = Market.bestDistrictsTable(best);
     $("districtMarketTable").innerHTML = Market.districtTable(marketStats);
     $("stagnationNote").textContent = t("stagnation_note", { n: fmtNum(ListingInsights.STAGNANT_DAYS) });
@@ -312,7 +312,14 @@
     try {
       if (soldBtn) {
         const l = Listings.get(soldBtn.dataset.toggleSold);
-        await Listings.setSold(l.id, !l.sold);
+        if (!l) { btn.disabled = false; return; }
+        if (l.sold) {
+          await Listings.setSold(l.id, false);
+        } else {
+          const sale = await SoldPrompt.ask(l);
+          if (!sale) { btn.disabled = false; return; }
+          await Listings.setSold(l.id, true, sale);
+        }
         toast(t("sold_updated"), "success");
       } else if (v) {
         const l = Listings.get(v.dataset.verify);

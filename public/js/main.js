@@ -10,6 +10,7 @@ const ICONS = {
   office: LI("briefcase-business"),
   land: LI("land-plot"),
   pin: LI("map-pin"),
+  camera: LI("camera"),
   bed: LI("bed-double"),
   bath: LI("bath"),
   area: LI("scan"),
@@ -71,10 +72,15 @@ const ICONS = {
   error: LI("circle-alert"),
   info: LI("info"),
   hospital: LI("hospital"),
+  pharmacy: LI("pill"),
   school: LI("school"),
   university: LI("graduation-cap"),
   restaurant: LI("utensils"),
-  highway: LI("route"),
+  hotel: LI("hotel"),
+  park: LI("trees"),
+  market: LI("shopping-basket"),
+  worship: LI("church"),
+  public: LI("landmark"),
   clock: LI("clock"),
   coins: LI("coins"),
   whatsapp: FA("fa-brands fa-whatsapp"),
@@ -356,8 +362,26 @@ const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { de
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const saveCache = (key, value) => { try { Store.set(key, value); } catch (e) {  } };
 
+// الإعلان اللي يتحدد "تم البيع" بيتحذف تلقائياً بعد 7 أيام من تاريخ البيع
+const SOLD_TTL_DAYS = 7;
+const SOLD_TTL_MS = SOLD_TTL_DAYS * 864e5;
+function saleExpired(l, now = Date.now()) {
+  if (!l || !l.sold || !l.soldAt) return false;
+  const ms = new Date(l.soldAt).getTime();
+  return Number.isFinite(ms) && ms + SOLD_TTL_MS <= now;
+}
+
 const Moderation = {
   map: Store.get("aqarak_moderation_cache", {}),
+  // تنظيف الكاش المحلي من أي مدخلات فاضية (ختم البيع المنتهي بيفضل عشان الإعلان يفضل محذوف)
+  _clean() {
+    let changed = false;
+    Object.keys(this.map).forEach((id) => {
+      const m = this.map[id];
+      if (!m || typeof m !== "object" || !Object.keys(m).length) { delete this.map[id]; changed = true; }
+    });
+    if (changed) saveCache("aqarak_moderation_cache", this.map);
+  },
   _flag(id, key, fallback) {
     const m = this.map[id];
     return m && key in m ? !!m[key] : !!fallback;
@@ -368,7 +392,11 @@ const Moderation = {
   async set(id, patch) {
     await Api.call("PATCH", `/api/admin/moderation/${encodeURIComponent(id)}`, patch);
     const next = { ...patch };
-    if ("sold" in next) next.soldAt = next.sold ? new Date().toISOString() : null;
+    if ("sold" in next) {
+      next.sold = !!next.sold;
+      next.soldAt = next.sold ? new Date().toISOString() : null;
+      if (!next.sold) { next.soldPrice = null; next.saleResult = null; }
+    }
     this.map[id] = { ...(this.map[id] || {}), ...next };
     saveCache("aqarak_moderation_cache", this.map);
     emit("listings:changed");
@@ -376,8 +404,16 @@ const Moderation = {
   setHidden(id, on) { return this.set(id, { hidden: !!on }); },
   setFeatured(id, on) { return this.set(id, { featured: !!on }); },
   setVerified(id, on) { return this.set(id, { verified: !!on }); },
-  setSold(id, on) { return this.set(id, { sold: !!on }); },
+  setSold(id, on, sale) {
+    const patch = { sold: !!on };
+    if (on && sale) {
+      if (sale.saleResult) patch.saleResult = sale.saleResult;
+      if (sale.soldPrice != null) patch.soldPrice = sale.soldPrice;
+    }
+    return this.set(id, patch);
+  },
 };
+Moderation._clean();
 
 const Listings = {
   server: Store.get("aqarak_listings_cache", []),
@@ -385,13 +421,25 @@ const Listings = {
   _merged(l) {
     const m = Moderation.map[l.id];
     if (!m || !("sold" in m)) return l;
-    return { ...l, sold: !!m.sold, soldAt: m.sold ? (m.soldAt || l.soldAt || null) : null };
+    const sold = !!m.sold;
+    return {
+      ...l,
+      sold,
+      soldAt: sold ? (m.soldAt || l.soldAt || null) : null,
+      soldPrice: sold ? (m.soldPrice != null ? Number(m.soldPrice) : null) : null,
+      saleResult: sold ? (m.saleResult || null) : null,
+    };
   },
-  everything() { return [...this.server, ...SEED_LISTINGS].map((l) => this._merged(l)); },
+  everything() {
+    const now = Date.now();
+    return [...this.server, ...SEED_LISTINGS]
+      .map((l) => this._merged(l))
+      .filter((l) => !saleExpired(l, now));
+  },
   all() { return this.everything().filter((l) => !Moderation.isHidden(l.id)); },
   get(id) { return this.everything().find((l) => l.id === id) || null; },
   isSeed(id) { return SEED_LISTINGS.some((l) => l.id === id); },
-  byOwner(ownerId) { return this.server.filter((l) => l.ownerId === ownerId); },
+  byOwner(ownerId) { return this.everything().filter((l) => l.ownerId === ownerId); },
   _store() {
     saveCache("aqarak_listings_cache", this.server);
     emit("listings:changed");
@@ -402,6 +450,7 @@ const Listings = {
       const changed = !same(data.listings, this.server) || !same(data.moderation, Moderation.map);
       this.server = data.listings;
       Moderation.map = data.moderation || {};
+      Moderation._clean();
       saveCache("aqarak_moderation_cache", Moderation.map);
       if (changed) this._store();
     } catch (e) {  }
@@ -425,13 +474,22 @@ const Listings = {
     this._store();
     return listing;
   },
-  async setSold(id, sold) {
+  async setSold(id, sold, sale) {
+    const l = this.get(id);
+    const on = !!sold;
+    const payload = { sold: on };
+    if (on) {
+      const result = sale && ["same", "higher", "lower"].includes(sale.saleResult) ? sale.saleResult : "same";
+      const price = sale && sale.soldPrice != null ? Number(sale.soldPrice) : (l && result === "same" ? Number(l.price) : null);
+      payload.saleResult = result;
+      if (price != null && Number.isFinite(price) && price > 0) payload.soldPrice = Math.round(price);
+    }
     if (this.isSeed(id)) {
-      await Moderation.setSold(id, sold);
+      await Moderation.setSold(id, on, on ? payload : null);
       return this.get(id);
     }
-    const { listing } = await Api.call("PATCH", `/api/listings/${encodeURIComponent(id)}`, { sold: !!sold });
-    this.server = this.server.map((l) => (l.id === id ? listing : l));
+    const { listing } = await Api.call("PATCH", `/api/listings/${encodeURIComponent(id)}`, payload);
+    this.server = this.server.map((x) => (x.id === id ? listing : x));
     this._store();
     return listing;
   },
@@ -474,17 +532,146 @@ const ListingInsights = {
   statusKey(l) {
     return l && l.sold ? (l.purpose === "rent" ? "rented" : "sold") : "unsold";
   },
+  saleExpiresAt(l) {
+    const ms = l && l.sold && l.soldAt ? new Date(l.soldAt).getTime() : NaN;
+    return Number.isFinite(ms) ? ms + SOLD_TTL_MS : null;
+  },
+  saleDaysLeft(l, now = Date.now()) {
+    const at = this.saleExpiresAt(l);
+    return at == null ? null : Math.max(0, Math.ceil((at - now) / this.DAY));
+  },
+  saleExpiryText(l, now = Date.now()) {
+    const left = this.saleDaysLeft(l, now);
+    if (left == null) return "";
+    if (left <= 0) return t("sold_deletes_today");
+    if (left === 1) return t("sold_deletes_tomorrow");
+    return t("sold_deletes_in", { n: fmtNum(left) });
+  },
+  saleDiffPct(l) {
+    const base = Number(l && l.price) || 0;
+    const got = l && l.soldPrice != null ? Number(l.soldPrice) : null;
+    return base && got != null ? Math.round(((got - base) / base) * 1000) / 10 : null;
+  },
+  saleResultChip(l) {
+    const res = l && l.saleResult;
+    if (!res) return "";
+    const key = res === "higher" ? "sale_higher" : res === "lower" ? "sale_lower" : "sale_same";
+    const ic = res === "higher" ? ICONS.chart : res === "lower" ? ICONS.priceDown : ICONS.check;
+    const diff = this.saleDiffPct(l);
+    const pct = diff == null ? "" : ` <bdi dir="ltr">${diff > 0 ? "+" : ""}${diff}%</bdi>`;
+    return `<span class="status-chip sale-${res}">${ic}${esc(t(key))}${pct}</span>`;
+  },
   statusChips(l) {
     const days = this.daysListed(l);
     const chips = [`<span class="status-chip ${l.sold ? "sold" : "available"}">${esc(t(this.statusKey(l)))}</span>`];
-    if (l.sold) chips.push(`<span class="status-chip age">${esc(t("sold_after_n", { n: fmtNum(days) }))}</span>`);
-    else if (this.isStagnant(l)) chips.push(`<span class="status-chip stagnant">${esc(t("stagnant_chip", { n: fmtNum(days) }))}</span>`);
+    if (l.sold) {
+      chips.push(`<span class="status-chip age">${esc(t("sold_after_n", { n: fmtNum(days) }))}</span>`);
+      if (l.soldPrice != null) {
+        const got = `${fmtPrice(l.soldPrice)}${l.purpose === "rent" ? ` ${t("per_month")}` : ""}`;
+        chips.push(`<span class="status-chip sale-price">${ICONS.tag}${esc(t(l.purpose === "rent" ? "rented_for_price" : "sold_for_price", { price: got }))}</span>`);
+      }
+      if (l.saleResult) chips.push(this.saleResultChip(l));
+      const expiry = this.saleExpiryText(l);
+      if (expiry) chips.push(`<span class="status-chip expiry">${ICONS.clock}${esc(expiry)}</span>`);
+    } else if (this.isStagnant(l)) chips.push(`<span class="status-chip stagnant">${esc(t("stagnant_chip", { n: fmtNum(days) }))}</span>`);
     else chips.push(`<span class="status-chip age">${esc(t("listed_for_n", { n: fmtNum(days) }))}</span>`);
     return chips.join("");
   },
 };
 
+// نافذة سؤال سعر البيع/التأجير النهائي لما يتحدد العقار "تم البيع"
+const SoldPrompt = {
+  ask(l) {
+    return new Promise((resolve) => {
+      const isRent = l.purpose === "rent";
+      const per = isRent ? ` ${t("per_month")}` : "";
+      const priceTxt = fmtPrice(l.price);
+      const priceFull = `${priceTxt}${per}`;
+      const statusTxt = t(isRent ? "rented" : "sold");
+      const promptTitle = t(isRent ? "rent_prompt_title" : "sold_prompt_title");
+      const base = Number(l.price);
+      let choice = "same";
+      let done = false;
+      const modal = openModal(`
+        <div class="modal-pad sold-prompt">
+          <span class="sold-prompt-ico">${ICONS.tag}</span>
+          <h3>${esc(promptTitle)}</h3>
+          <p class="sold-prompt-sub">${esc(t("sold_prompt_sub", { title: loc(l.title), status: statusTxt, price: priceFull }))}</p>
+          <div class="sold-options" role="radiogroup" aria-label="${esc(promptTitle)}">
+            <button type="button" class="sold-opt" data-sale="same" role="radio" aria-checked="true">
+              <strong>${esc(t("sold_prompt_same"))}</strong>
+              <small>${esc(priceFull)}</small>
+            </button>
+            <button type="button" class="sold-opt" data-sale="higher" role="radio" aria-checked="false">
+              <strong>${esc(t("sold_prompt_higher"))}</strong>
+              <small>${esc(t("sold_prompt_higher_sub", { price: priceFull }))}</small>
+            </button>
+            <button type="button" class="sold-opt" data-sale="lower" role="radio" aria-checked="false">
+              <strong>${esc(t("sold_prompt_lower"))}</strong>
+              <small>${esc(t("sold_prompt_lower_sub", { price: priceFull }))}</small>
+            </button>
+          </div>
+          <div class="sold-price-field hidden">
+            <label for="soldPriceInput">${esc(t(isRent ? "rent_price_label" : "sold_price_label"))}</label>
+            <input class="input" id="soldPriceInput" type="number" inputmode="numeric" min="1" step="1" placeholder="${esc(t("sold_price_ph"))}">
+            <small class="form-error hidden" data-sold-err></small>
+          </div>
+          <div class="sold-prompt-actions">
+            <button type="button" class="btn btn-primary" data-sold-ok>${esc(t(isRent ? "rent_prompt_confirm" : "sold_prompt_confirm"))}</button>
+            <button type="button" class="btn btn-ghost" data-sold-cancel>${esc(t("sold_prompt_cancel"))}</button>
+          </div>
+          <p class="sold-prompt-note">${ICONS.clock}<span>${esc(t("sold_expiry_note", { n: fmtNum(SOLD_TTL_DAYS) }))}</span></p>
+        </div>`, { size: "sm", onClose: () => { if (!done) { done = true; resolve(null); } } });
+      const el = modal.el;
+      const input = el.querySelector("#soldPriceInput");
+      const field = el.querySelector(".sold-price-field");
+      const err = el.querySelector("[data-sold-err]");
+      const opts = [...el.querySelectorAll("[data-sale]")];
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        modal.close();
+        resolve(value);
+      };
+      const sync = () => {
+        opts.forEach((b) => {
+          const on = b.dataset.sale === choice;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-checked", String(on));
+        });
+        const custom = choice !== "same";
+        field.classList.toggle("hidden", !custom);
+        if (!custom) input.value = "";
+        err.classList.add("hidden");
+        input.classList.remove("invalid");
+        if (custom) setTimeout(() => input.focus(), 30);
+      };
+      opts.forEach((b) => b.addEventListener("click", () => { if (choice !== b.dataset.sale) { choice = b.dataset.sale; sync(); } }));
+      el.querySelector("[data-sold-cancel]").addEventListener("click", () => modal.close());
+      const submit = () => {
+        if (choice === "same") { finish({ saleResult: "same", soldPrice: base }); return; }
+        const raw = Number(String(input.value).trim());
+        const valid = Number.isFinite(raw) && raw > 0 && Math.round(raw) === raw;
+        const ok = valid && (choice === "higher" ? raw > base : raw < base);
+        if (!ok) {
+          err.textContent = t(choice === "higher" ? "sold_price_higher_err" : "sold_price_lower_err", { price: `${priceTxt}${per}` });
+          err.classList.remove("hidden");
+          input.classList.add("invalid");
+          input.focus();
+          return;
+        }
+        finish({ saleResult: choice, soldPrice: Math.round(raw) });
+      };
+      el.querySelector("[data-sold-ok]").addEventListener("click", submit);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+      input.addEventListener("input", () => { err.classList.add("hidden"); input.classList.remove("invalid"); });
+      sync();
+    });
+  },
+};
+
 const Market = {
+  _openCity: null,
   median(nums) {
     const arr = nums.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
     if (!arr.length) return 0;
@@ -592,22 +779,60 @@ const Market = {
     if (diff < -5) return { cls: "below", pct: Math.round(-diff), key: "price_below_district" };
     return { cls: "inline", pct: 0, key: "price_inline_district" };
   },
-  priceChangeChart(rows) {
-    const list = rows.filter((r) => r.total > 0);
-    if (!list.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
-    const max = Math.max(1, ...list.map((r) => Math.abs(r.avgChangePct)));
-    return `<div class="mc-chart">${list.map((r) => {
-      const pct = Math.round(r.avgChangePct * 10) / 10;
-      const w = pct === 0 ? 0 : Math.max(2, Math.min(50, (Math.abs(pct) / max) * 50));
+  priceChangeChart(rows, list = Listings.all()) {
+    const data = rows.filter((r) => r.total > 0);
+    if (!data.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
+    const max = Math.max(1, ...data.map((r) => Math.abs(r.avgChangePct)));
+    const open = this._openCity && data.some((r) => r.city === this._openCity) ? this._openCity : null;
+    return `<div class="mc-chart">
+      <p class="hint mc-hint">${ICONS.info}<span>${esc(t("market_drill_hint"))}</span></p>
+      ${data.map((r) => {
+        const pct = Math.round(r.avgChangePct * 10) / 10;
+        const w = pct === 0 ? 0 : Math.max(2, Math.min(50, (Math.abs(pct) / max) * 50));
+        const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
+        const side = pct > 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`;
+        const label = cityName(r.city);
+        const isOpen = open === r.city;
+        return `<div class="mc-item">
+          <button type="button" class="mc-row${isOpen ? " open" : ""}" data-mc-city="${esc(r.city)}" aria-expanded="${isOpen ? "true" : "false"}" title="${esc(`${label}: ${pct > 0 ? "+" : ""}${pct}%`)}">
+            <span class="mc-label">${esc(label)}<small>${fmtNum(r.total)}</small><i class="mc-chev" aria-hidden="true"></i></span>
+            <span class="mc-track" dir="ltr"><span class="mc-zero"></span>${pct !== 0 ? `<span class="mc-bar ${cls}" style="${side}"></span>` : ""}</span>
+            <span class="mc-val ${cls}" dir="ltr">${pct > 0 ? "+" : ""}${pct}%</span>
+          </button>
+          ${this.priceDrill(r, list, isOpen)}
+        </div>`;
+      }).join("")}
+    </div>`;
+  },
+  priceDrill(r, list = Listings.all(), open = false) {
+    const items = list
+      .filter((l) => l && l.city === r.city && ListingInsights.history(l).length >= 2)
+      .map((l) => ({ l, pts: ListingInsights.history(l), pct: Math.round(ListingInsights.pctChange(l) * 10) / 10 }))
+      .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct) || String(b.l.createdAt || "").localeCompare(String(a.l.createdAt || "")));
+    const rowsHTML = items.length ? items.map(({ l, pts, pct }) => {
       const cls = pct > 0 ? "pos" : pct < 0 ? "neg" : "flat";
-      const side = pct > 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`;
-      const label = cityName(r.city);
-      return `<div class="mc-row" title="${esc(`${label}: ${pct > 0 ? "+" : ""}${pct}%`)}">
-        <span class="mc-label">${esc(label)}<small>${fmtNum(r.total)}</small></span>
-        <span class="mc-track" dir="ltr"><span class="mc-zero"></span>${pct !== 0 ? `<span class="mc-bar ${cls}" style="${side}"></span>` : ""}</span>
-        <span class="mc-val ${cls}" dir="ltr">${pct > 0 ? "+" : ""}${pct}%</span>
-      </div>`;
-    }).join("")}</div>`;
+      const first = pts[0].price;
+      const img = l.images && l.images[0]
+        ? `<img src="${esc(l.images[0])}" alt="" loading="lazy" onerror="imgFail(this)">`
+        : `<span class="img-fallback">${ICONS.house}</span>`;
+      return `<button type="button" class="mc-prop" data-prop-id="${esc(l.id)}" title="${esc(t("market_drill_open"))}">
+        <span class="mini-thumb">${img}</span>
+        <span class="mc-prop-main">
+          <strong>${esc(loc(l.title))}</strong>
+          <small>${esc(typeName(l.type))} · ${esc(fmtNum(l.size))} ${esc(t("sqm"))} · ${esc(fmtPrice(l.price))}${l.purpose === "rent" ? ` ${esc(t("per_month"))}` : ""}${l.sold ? ` · ${esc(t(ListingInsights.statusKey(l)))}` : ""}</small>
+          <small class="mc-prop-hist" dir="ltr"><bdi>${esc(fmtPrice(first))}</bdi> → <bdi>${esc(fmtPrice(l.price))}</bdi></small>
+        </span>
+        <span class="mc-val mc-prop-pct ${cls}" dir="ltr">${pct > 0 ? "+" : ""}${pct}%</span>
+      </button>`;
+    }).join("") : `<p class="hint">${esc(t("market_drill_empty"))}</p>`;
+    return `<div class="mc-drill" data-mc-panel="${esc(r.city)}"${open ? "" : " hidden"}>
+      <div class="mc-drill-head">
+        <strong>${ICONS.chart}<span>${esc(t("market_drill_title", { city: cityName(r.city) }))}</span></strong>
+        <small>${esc(t("market_drill_count", { n: fmtNum(items.length) }))}</small>
+        <button type="button" class="mc-drill-close" data-mc-close aria-label="${esc(t("market_drill_close"))}" title="${esc(t("market_drill_close"))}">${ICONS.close}</button>
+      </div>
+      <div class="mc-drill-list">${rowsHTML}</div>
+    </div>`;
   },
   barList(rows) {
     const list = rows.filter((r) => r.value > 0);
@@ -712,6 +937,11 @@ const Market = {
   },
   bestDistrictsTable(rows) {
     if (!rows.length) return `<p class="hint">${esc(t("no_data"))}</p>`;
+    const scoreCell = (n, strong) => {
+      const pct = `${fmtNum(n)}%`;
+      const html = `${fmtNum(n)} <small class="score-pct">${pct}</small>`;
+      return strong ? `<strong class="score-val">${html}</strong>` : html;
+    };
     return `<div class="table-wrap"><table class="data-table market-table best-table">
       <thead><tr>
         <th>${esc(t("col_rank"))}</th>
@@ -724,9 +954,9 @@ const Market = {
       <tbody>${rows.map((r) => `<tr>
         <td class="nowrap"><span class="rank-badge ${r.rank <= 3 ? "top" : ""}">#${fmtNum(r.rank)}</span></td>
         <td><strong>${esc(cityName(r.city))}</strong><small class="muted"> · ${esc(t("col_listings"))}: ${fmtNum(r.total)}</small></td>
-        <td>${fmtNum(r.service)}</td>
-        <td>${fmtNum(r.priceScore)}</td>
-        <td><strong class="score-val">${fmtNum(r.score)}</strong></td>
+        <td>${scoreCell(r.service)}</td>
+        <td>${scoreCell(r.priceScore)}</td>
+        <td>${scoreCell(r.score, true)}</td>
         <td class="nowrap">${r.avgPpm ? esc(fmtPrice(r.avgPpm)) : "—"}</td>
       </tr>`).join("")}</tbody></table></div>`;
   },
@@ -958,17 +1188,21 @@ function toast(message, type = "") {
   setTimeout(() => el.remove(), type === "info-long" ? 9400 : 3600);
 }
 
-function openModal(html, { size = "" } = {}) {
+function openModal(html, { size = "", onClose = null } = {}) {
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
   backdrop.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true">
       <button class="modal-close" type="button" aria-label="${esc(t("close"))}">${ICONS.close}</button>
       ${html}
     </div>`;
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     backdrop.remove();
     document.removeEventListener("keydown", onKey);
     if (!document.querySelector(".modal-backdrop")) document.body.style.overflow = "";
+    if (typeof onClose === "function") onClose();
   };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
@@ -1433,10 +1667,18 @@ function listingInsightHTML(l, coords) {
   const statusKey = ListingInsights.statusKey(l);
   const days = ListingInsights.daysListed(l);
   const rank = Market.bestRank(l.city);
-  const nearby = coords && typeof ServiceInsights !== "undefined" ? ServiceInsights.nearestServices(coords) : [];
+  const nearby = coords && typeof ServiceInsights !== "undefined"
+    ? ServiceInsights.nearestServices(coords).sort((a, b) => (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km))
+    : [];
   const locale = Lang.get() === "ar" ? "ar-EG-u-nu-latn" : "en-US";
   const soldDate = l.sold && l.soldAt
     ? new Date(l.soldAt).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "";
+  const salePriceTxt = l.sold && l.soldPrice != null
+    ? `${fmtPrice(l.soldPrice)}${l.purpose === "rent" ? ` ${t("per_month")}` : ""}` : "";
+  const saleDiff = l.sold ? ListingInsights.saleDiffPct(l) : null;
+  const saleResultTxt = l.sold && l.saleResult
+    ? t(l.saleResult === "higher" ? "sale_higher" : l.saleResult === "lower" ? "sale_lower" : "sale_same") : "";
+  const expiryTxt = l.sold ? ListingInsights.saleExpiryText(l) : "";
   return `
     <div class="detail-insights">
       <div class="di-grid">
@@ -1444,6 +1686,9 @@ function listingInsightHTML(l, coords) {
           <small>${esc(t("insight_status"))}</small>
           <strong><span class="status-chip ${l.sold ? "sold" : "available"}">${esc(t(statusKey))}</span></strong>
           ${soldDate ? `<span>${esc(t("sold_on", { date: soldDate }))}</span>` : ""}
+          ${salePriceTxt ? `<span class="di-sale">${esc(t("sold_for_price_label"))}: <bdi dir="ltr">${esc(salePriceTxt)}</bdi></span>` : ""}
+          ${saleResultTxt ? `<span class="di-sale-result"><span class="status-chip sale-${esc(l.saleResult)}">${l.saleResult === "higher" ? ICONS.chart : l.saleResult === "lower" ? ICONS.priceDown : ICONS.check}${esc(saleResultTxt)}${saleDiff != null ? ` <bdi dir="ltr">(${saleDiff > 0 ? "+" : ""}${saleDiff}%)</bdi>` : ""}</span></span>` : ""}
+          ${expiryTxt ? `<span class="di-expiry">${ICONS.clock}${esc(expiryTxt)}</span>` : ""}
         </div>
         <div class="di-box">
           <small>${esc(t("insight_age"))}</small>
@@ -1453,7 +1698,7 @@ function listingInsightHTML(l, coords) {
         ${rank ? `<div class="di-box">
           <small>${esc(t("insight_best_district"))}</small>
           <strong>#${fmtNum(rank.rank)} ${esc(cityName(rank.city))}</strong>
-          <span>${esc(t("best_score"))}: ${fmtNum(rank.score)}</span>
+          <span>${esc(t("best_score"))}: <bdi dir="ltr">${fmtNum(rank.score)}/100</bdi> · <bdi dir="ltr">${fmtNum(rank.score)}%</bdi></span>
         </div>` : ""}
       </div>
       ${canSeeAdvice && pos ? `<div class="advice-line ${pos.cls}">${ICONS.chart}<span><b>${esc(t("insight_advice"))}:</b> ${esc(t(pos.key, { p: fmtNum(pos.pct) }))}${a && (a.stagnant || a.overpriced) ? ` — ${esc(Market.adviceText(a))}` : ""}</span></div>` : ""}
@@ -1467,6 +1712,14 @@ function listingInsightHTML(l, coords) {
           </div>`).join("")}</div>
       </div>` : ""}
     </div>`;
+}
+
+function photoCreditHTML(src) {
+  const c = (typeof REAL_PHOTO_CREDITS !== "undefined") && REAL_PHOTO_CREDITS[src];
+  if (!c) return "";
+  return `<span class="gc-real">${ICONS.camera}${esc(t("real_photo"))}</span>
+    <span class="gc-cap">${esc(loc(c.cap))}</span>
+    <span class="gc-meta">${esc(t("photo_by", { by: c.by }))} · <a href="${esc(c.licenseUrl)}" target="_blank" rel="noopener">${esc(c.license)}</a> · <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(t("photo_source"))}</a></span>`;
 }
 
 function openDetails(id) {
@@ -1485,7 +1738,8 @@ function openDetails(id) {
   const gallery = images.length
     ? `<div class="gallery-main"><img id="galleryMain" src="${esc(images[0])}" alt="" onerror="imgFail(this)">${panoBtn}</div>
        ${images.length > 1 ? `<div class="gallery-thumbs">${images.map((src, i) =>
-          `<img src="${esc(src)}" data-src="${esc(src)}" class="${i === 0 ? "active" : ""}" alt="" onerror="this.remove()">`).join("")}</div>` : ""}`
+          `<img src="${esc(src)}" data-src="${esc(src)}" class="${i === 0 ? "active" : ""}" alt="" onerror="this.remove()">`).join("")}</div>` : ""}
+       <div class="gallery-credit" id="galleryCredit">${photoCreditHTML(images[0])}</div>`
     : `<div class="gallery-main"><div class="img-fallback">${ICONS.house}</div>${panoBtn}</div>`;
 
   let investBox = "";
@@ -1587,6 +1841,8 @@ function openDetails(id) {
     thumb.addEventListener("click", () => {
       const main = el.querySelector("#galleryMain");
       if (main) main.src = thumb.dataset.src;
+      const credit = el.querySelector("#galleryCredit");
+      if (credit) credit.innerHTML = photoCreditHTML(thumb.dataset.src);
       el.querySelectorAll(".gallery-thumbs img").forEach((x) => x.classList.toggle("active", x === thumb));
     });
   });
@@ -1839,6 +2095,37 @@ document.addEventListener("click", (e) => {
 
   const cmpBtn = e.target.closest("[data-compare], [data-compare-modal]");
   if (cmpBtn) { e.stopPropagation(); handleCompare(cmpBtn.dataset.compare || cmpBtn.dataset.compareModal); return; }
+
+  const mcClose = e.target.closest("[data-mc-close]");
+  if (mcClose) {
+    e.stopPropagation();
+    Market._openCity = null;
+    const chart = mcClose.closest(".mc-chart");
+    if (chart) {
+      chart.querySelectorAll("[data-mc-city]").forEach((b) => { b.classList.remove("open"); b.setAttribute("aria-expanded", "false"); });
+      chart.querySelectorAll("[data-mc-panel]").forEach((p) => { p.hidden = true; });
+    }
+    return;
+  }
+
+  const mcRow = e.target.closest("[data-mc-city]");
+  if (mcRow) {
+    e.stopPropagation();
+    const city = mcRow.dataset.mcCity;
+    const chart = mcRow.closest(".mc-chart");
+    const nextCity = mcRow.getAttribute("aria-expanded") === "true" ? null : city;
+    Market._openCity = nextCity;
+    if (chart) {
+      chart.querySelectorAll("[data-mc-city]").forEach((b) => {
+        const on = b.dataset.mcCity === nextCity;
+        b.classList.toggle("open", on);
+        b.setAttribute("aria-expanded", String(on));
+        const panel = chart.querySelector(`[data-mc-panel="${CSS.escape(b.dataset.mcCity)}"]`);
+        if (panel) panel.hidden = !on;
+      });
+    }
+    return;
+  }
 
   const card = e.target.closest("[data-prop-id]");
   if (card) { openDetails(card.dataset.propId); return; }

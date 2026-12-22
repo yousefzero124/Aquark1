@@ -791,6 +791,34 @@ textarea.input { min-height: 120px; resize: vertical; }
   flex-shrink: 0;
 }
 .gallery-thumbs img.active { border-color: var(--yellow); }
+.gallery-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 28px 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.gallery-credit:empty { display: none; }
+.gc-real {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--yellow-soft);
+  color: var(--yellow);
+  border: 1px solid var(--yellow-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 800;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.gc-real .ic { font-size: 11px; }
+.gc-cap { color: var(--ink-2); }
+.gc-meta a { color: var(--yellow); text-decoration: underline; text-underline-offset: 2px; }
+.gc-meta a:hover { color: var(--yellow-hover); }
 .detail-grid { display: grid; grid-template-columns: 1fr 260px; gap: 24px; }
 .detail-head h2 { margin: 0 0 4px; font-size: 24px; }
 .detail-price { font-size: 26px; font-weight: 800; margin: 10px 0; }
@@ -3174,6 +3202,160 @@ td.is-winner { background: rgba(245, 197, 24, .05); }
 .mc-val.pos { color: var(--success); }
 .mc-val.neg { color: var(--danger); }
 .mc-val.flat { color: var(--muted); }
+/* صف الحي في الرسم بقى زرار بيتفتح منه قايمة العقارات اللي اتغير سعرها */
+.mc-item { display: grid; gap: 8px; }
+.mc-row {
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.mc-row:hover { background: var(--surface-2); }
+.mc-row:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 3px var(--yellow-soft); }
+.mc-row.open { background: var(--yellow-softer); border-color: var(--yellow-line); }
+.mc-chev {
+  width: 7px;
+  height: 7px;
+  border-inline-end: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .2s, border-color .2s;
+  flex-shrink: 0;
+}
+[dir="rtl"] .mc-chev { transform: scaleX(-1) rotate(45deg); }
+.mc-row.open .mc-chev { border-color: var(--yellow); transform: rotate(-135deg); }
+[dir="rtl"] .mc-row.open .mc-chev { transform: scaleX(-1) rotate(-135deg); }
+.mc-drill {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-soft);
+  animation: fade .2s ease;
+}
+.mc-drill[hidden] { display: none; }
+.mc-drill-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mc-drill-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--yellow); }
+.mc-drill-head small { color: var(--muted); font-weight: 600; font-size: 12px; }
+.mc-drill-close {
+  margin-inline-start: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.mc-drill-close:hover { color: var(--yellow); border-color: var(--yellow-line); }
+.mc-drill-list { display: grid; gap: 6px; }
+.mc-prop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  text-align: start;
+  transition: border-color .2s, background .2s;
+}
+.mc-prop:hover { border-color: var(--yellow-line); background: var(--surface-2); }
+.mc-prop:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 3px var(--yellow-soft); }
+.mc-prop .mini-thumb { width: 56px; height: 46px; }
+.mc-prop .img-fallback .ic { width: 20px; height: 20px; font-size: 18px; }
+.mc-prop-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mc-prop-main > * { justify-self: start; max-width: 100%; }
+.mc-prop-main strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-prop-main small { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-prop-main .mc-prop-hist { direction: ltr; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.mc-prop-pct { min-width: 54px; flex-shrink: 0; }
+
+/* نسبة مئوية جنب كل درجة من 100 */
+.score-pct {
+  display: inline-block;
+  margin-inline-start: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.status-chip.sale-price { background: rgba(245, 197, 24, .12); color: var(--yellow); }
+.status-chip.sale-higher { background: rgba(52, 199, 123, .14); color: var(--success); }
+.status-chip.sale-lower { background: rgba(240, 82, 82, .14); color: #FF8585; }
+.status-chip.sale-same { background: var(--surface-2); color: var(--ink-2); }
+.status-chip.expiry { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.di-sale { color: var(--yellow) !important; font-weight: 700 !important; }
+.di-sale-result { display: flex !important; flex-wrap: wrap; gap: 4px; }
+.di-expiry { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-weight: 600; }
+.di-expiry .ic { width: 12px; height: 12px; font-size: 11px; color: var(--yellow); }
+
+/* نافذة تحديد سعر البيع/التأجير النهائي */
+.sold-prompt { display: grid; gap: 12px; padding-top: 32px; }
+.sold-prompt-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--yellow-soft);
+  color: var(--yellow);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+.sold-prompt h3 { margin: 0; font-size: 20px; line-height: 1.4; padding-inline-end: 24px; }
+.sold-prompt-sub { margin: 0; color: var(--muted); font-size: 13.5px; font-weight: 600; line-height: 1.7; }
+.sold-options { display: grid; gap: 8px; }
+.sold-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  text-align: start;
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.sold-opt:hover { border-color: var(--yellow-line); }
+.sold-opt:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--yellow-soft); }
+.sold-opt.active { border-color: var(--yellow); background: var(--yellow-softer); box-shadow: inset 0 0 0 1px var(--yellow); }
+.sold-opt strong { font-size: 14px; font-weight: 800; }
+.sold-opt.active strong { color: var(--yellow); }
+.sold-opt small { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.sold-price-field { display: grid; gap: 6px; }
+.sold-price-field label { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.sold-price-field .input { width: 100%; }
+.sold-price-field .form-error { margin: 0; }
+.sold-prompt-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.sold-prompt-actions .btn { flex: 1 1 130px; justify-content: center; }
+.sold-prompt-note {
+  margin: 2px 0 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.sold-prompt-note .ic { color: var(--yellow); margin-top: 3px; font-size: 13px; }
 
 /* رسم تغيّر سعر الإعلان في داشبورد «عقاراتي» */
 .my-price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
@@ -3308,7 +3490,11 @@ td.is-winner { background: rgba(245, 197, 24, .05); }
 .best-main { flex: 1; min-width: 0; display: grid; }
 .best-main strong { font-size: 13px; }
 .best-main small { color: var(--muted); font-size: 11px; font-weight: 600; }
-.best-score { font-weight: 800; font-size: 14px; color: var(--yellow); }
+.best-score { font-weight: 800; font-size: 14px; color: var(--yellow); display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; flex-shrink: 0; }
+.best-score .score-pct { margin: 0; font-size: 10px; color: var(--muted); font-weight: 700; }
+.cmp-winner-score small { white-space: nowrap; }
+.cmp-meter b { min-width: 78px; white-space: nowrap; font-size: 13px; }
+.cmp-meter b small { color: var(--muted); font-weight: 700; font-size: 10.5px; margin-inline-start: 2px; }
 .best-row .rank-badge { min-width: 30px; font-size: 11px; padding: 2px 6px; }
 
 .map-card-price { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -3350,14 +3536,37 @@ td.is-winner { background: rgba(245, 197, 24, .05); }
 .leaflet-html-pin .map-poi:hover { transform: translate(-50%, -50%) scale(1.18); }
 .map-poi.hospital { border-color: #FF6B6B; }
 .map-poi.hospital .ic { color: #FF6B6B; }
+.map-poi.pharmacy { border-color: #34D399; }
+.map-poi.pharmacy .ic { color: #34D399; }
 .map-poi.school { border-color: #7CC4FF; }
 .map-poi.school .ic { color: #7CC4FF; }
 .map-poi.university { border-color: #B79CFF; }
 .map-poi.university .ic { color: #B79CFF; }
 .map-poi.restaurant { border-color: #FFA94D; }
 .map-poi.restaurant .ic { color: #FFA94D; }
-.map-poi.highway { border-color: #5ED6B0; }
-.map-poi.highway .ic { color: #5ED6B0; }
+.map-poi.hotel { border-color: #F472B6; }
+.map-poi.hotel .ic { color: #F472B6; }
+.map-poi.park { border-color: #A3E635; }
+.map-poi.park .ic { color: #A3E635; }
+.map-poi.market { border-color: #FACC15; }
+.map-poi.market .ic { color: #FACC15; }
+.map-poi.worship { border-color: #22D3EE; }
+.map-poi.worship .ic { color: #22D3EE; }
+.map-poi.public { border-color: #94A3B8; }
+.map-poi.public .ic { color: #94A3B8; }
+/* في العرض المضغوط (زووم بعيد) علامات الخدمات تبقى أصغر عشان الخريطة تفضل مقروءة */
+.map-compact .map-poi { width: 22px; height: 22px; }
+.map-compact .map-poi .ic { font-size: 11px; }
+.map-svc.pharmacy .ic { color: #34D399; }
+.map-svc.hospital .ic { color: #FF6B6B; }
+.map-svc.school .ic { color: #7CC4FF; }
+.map-svc.university .ic { color: #B79CFF; }
+.map-svc.restaurant .ic { color: #FFA94D; }
+.map-svc.hotel .ic { color: #F472B6; }
+.map-svc.park .ic { color: #A3E635; }
+.map-svc.market .ic { color: #FACC15; }
+.map-svc.worship .ic { color: #22D3EE; }
+.map-svc.public .ic { color: #94A3B8; }
 
 @media (max-width: 900px) {
   .advice-cols { grid-template-columns: 1fr; }

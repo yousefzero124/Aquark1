@@ -10,6 +10,9 @@ const MAX_IMAGES = 6;
 const MAX_IMAGE_CHARS = 420 * 1024;
 const MAX_PANO_CHARS = 2700 * 1024;
 const MAX_SEARCHES = 10;
+// الإعلان اللي بيتم تحديده "تم البيع" بيتحذف تلقائياً بعد 7 أيام من تاريخ البيع
+const SOLD_TTL_MS = 7 * 864e5;
+const SALE_RESULTS = ["same", "higher", "lower"];
 
 const newId = (p) => `${p}_${Date.now().toString(36)}${crypto.randomBytes(4).toString("hex")}`;
 const now = () => new Date().toISOString();
@@ -68,6 +71,8 @@ module.exports = function features(h) {
       images: Array.from({ length: l.images || 0 }, (_, i) => `/api/media/${l.id}/${i}?v=${v}`),
       createdAt: l.created_at,
       sold: !!l.sold, soldAt: l.sold_at || null,
+      soldPrice: l.sold && l.sold_price != null ? Number(l.sold_price) : null,
+      saleResult: l.sold ? (l.sale_result || null) : null,
       priceHistory: history.map((x) => ({ price: x.price, at: x.created_at })),
     };
     if (l.has_pano) out.pano = `/api/media/${l.id}/pano?v=${v}`;
@@ -102,6 +107,40 @@ module.exports = function features(h) {
     const lat = Number(b.lat); const lng = Number(b.lng);
     if (b.lat != null && b.lng != null && lat > 31.0 && lat < 31.5 && lng > 32.0 && lng < 32.6) { out.lat = lat; out.lng = lng; }
     return out;
+  }
+  // تفاصيل البيع: السعر النهائي ونتيجته مقارنة بالسعر المعلن (نفس السعر / أعلى / أقل)
+  function saleInfo(body, price, sold, prev) {
+    if (!sold) return { sold_price: null, sale_result: null };
+    const hasResult = body.saleResult != null && body.saleResult !== "";
+    const hasPrice = body.soldPrice != null && body.soldPrice !== "";
+    if (!hasResult && !hasPrice) {
+      if (prev && prev.sold && prev.sold_price != null) {
+        return {
+          sold_price: Number(prev.sold_price),
+          sale_result: SALE_RESULTS.includes(prev.sale_result) ? prev.sale_result : "same",
+        };
+      }
+      return { sold_price: price == null ? null : price, sale_result: "same" };
+    }
+    let result = hasResult ? String(body.saleResult) : null;
+    if (result != null && !SALE_RESULTS.includes(result)) fail(400, "err_sale_price");
+    let soldPrice = hasPrice ? int(body.soldPrice, 1, 1e10, "err_sale_price") : null;
+    const base = price != null ? Number(price) : null;
+    if (base != null) {
+      if (result == null) result = soldPrice > base ? "higher" : soldPrice < base ? "lower" : "same";
+      if (result === "same") {
+        if (soldPrice == null) soldPrice = base;
+        else if (soldPrice !== base) fail(400, "err_sale_price");
+      } else if (result === "higher") {
+        if (soldPrice == null || soldPrice <= base) fail(400, "err_sale_price");
+      } else if (result === "lower") {
+        if (soldPrice == null || soldPrice >= base) fail(400, "err_sale_price");
+      }
+    } else {
+      if (result == null) result = "same";
+      if (soldPrice == null && result !== "same") fail(400, "err_sale_price");
+    }
+    return { sold_price: soldPrice, sale_result: result };
   }
   function cleanImage(v, maxChars) {
     if (typeof v !== "string" || v.length > maxChars) fail(400, "err_image_big");
@@ -149,6 +188,19 @@ module.exports = function features(h) {
       store.remove("favorites", { listing_id: id }),
       store.remove("moderation", { listing_id: id }),
     ]);
+  }
+  // حذف الإعلانات اللي عدّى عليها 7 أيام من تاريخ تحديد "تم البيع"
+  // الإعلانات الحقيقية بتتحذف من الجدول؛ إعلانات الديمو (المخزنة في moderation) بيفضل عليها
+  // ختم البيع والتاريخ عشان الكلاينت يعتبرها محذوفة نهائياً بعد 7 أيام.
+  async function purgeExpiredSold(store, nowMs = Date.now()) {
+    const cutoff = nowMs - SOLD_TTL_MS;
+    const expired = (at) => {
+      if (at == null || at === "") return false;
+      const ms = new Date(at).getTime();
+      return Number.isFinite(ms) && ms <= cutoff;
+    };
+    const soldListings = await store.find("listings", { sold: true });
+    for (const l of soldListings) if (expired(l.sold_at)) await removeListing(store, l.id);
   }
   async function alertMatches(store, l) {
     const [users, searches] = await Promise.all([store.listUsers(), store.find("saved_searches")]);
@@ -212,6 +264,7 @@ module.exports = function features(h) {
   const routes = {
     async "GET /api/listings"({ req, store }) {
       const me = await requireUser(req, store);
+      await purgeExpiredSold(store);
       const [rows, mods, hist] = await Promise.all([
         store.find("listings", {}, { order: "created_at DESC" }),
         store.find("moderation"),
@@ -223,6 +276,8 @@ module.exports = function features(h) {
         ["hidden", "featured", "verified"].forEach((k) => { if (m[k] != null) x[k] = !!m[k]; });
         if (m.sold != null) x.sold = !!m.sold;
         if (m.sold_at != null) x.soldAt = m.sold_at;
+        if (m.sold_price != null) x.soldPrice = Number(m.sold_price);
+        if (m.sale_result != null) x.saleResult = m.sale_result;
         moderation[m.listing_id] = x;
       });
       const byListing = {};
@@ -257,21 +312,27 @@ module.exports = function features(h) {
 
     async "PATCH /api/listings/:id"({ req, body, store, params }) {
       const me = await requireUser(req, store);
+      await purgeExpiredSold(store);
       const l = await ownListing(store, me, params.id);
       const hasPrice = "price" in body;
       const hasSold = typeof body.sold === "boolean";
       if (!hasPrice && !hasSold) fail(400, "err_generic");
-      if (hasPrice) await changePrice(store, l, int(body.price, 1, 1e10, "err_required"));
+      const newPrice = hasPrice ? int(body.price, 1, 1e10, "err_required") : l.price;
+      if (hasPrice) await changePrice(store, l, newPrice);
       if (hasSold) {
         const t = now();
         const soldAt = body.sold ? (l.sold ? l.sold_at : t) : null;
-        await store.update("listings", { id: l.id }, { sold: body.sold, sold_at: soldAt, updated_at: t });
+        const info = saleInfo(body, newPrice, body.sold, l);
+        await store.update("listings", { id: l.id }, {
+          sold: body.sold, sold_at: soldAt, sold_price: info.sold_price, sale_result: info.sale_result, updated_at: t,
+        });
       }
       return { listing: await freshListing(store, l.id) };
     },
 
     async "PUT /api/listings/:id"({ req, body, store, params }) {
       const me = await requireUser(req, store);
+      await purgeExpiredSold(store);
       const l = await ownListing(store, me, params.id);
       await limit(`listing-edit:${me.id}`, 60, 60 * 60 * 1000);
       const fields = cleanListing(body);
@@ -280,6 +341,9 @@ module.exports = function features(h) {
       if (typeof body.sold === "boolean") {
         patch.sold = body.sold;
         patch.sold_at = body.sold ? (l.sold ? l.sold_at : now()) : null;
+        const info = saleInfo(body, fields.price, body.sold, l);
+        patch.sold_price = info.sold_price;
+        patch.sale_result = info.sale_result;
       }
 
       if (Array.isArray(body.images)) {
@@ -330,6 +394,7 @@ module.exports = function features(h) {
     async "PATCH /api/admin/moderation/:id"({ req, body, store, params }) {
       const me = await requireUser(req, store);
       if (me.role !== "admin") fail(403, "err_forbidden");
+      await purgeExpiredSold(store);
       const found = await listingExists(store, params.id);
       if (!found) fail(404, "err_not_found");
       const cur = (await store.get("moderation", { listing_id: params.id })) || {};
@@ -340,15 +405,27 @@ module.exports = function features(h) {
       const nowT = now();
       let modSold = cur.sold ?? null;
       let modSoldAt = cur.sold_at ?? null;
+      let modSoldPrice = cur.sold_price ?? null;
+      let modSaleResult = cur.sale_result ?? null;
       if (hasSold) {
         if (found.seed) {
           modSold = body.sold;
           modSoldAt = body.sold ? (cur.sold ? (cur.sold_at || nowT) : nowT) : null;
+          const info = saleInfo(body, null, body.sold, null);
+          modSoldPrice = info.sold_price;
+          modSaleResult = info.sale_result;
         } else {
           const l = found.listing;
           const soldAt = body.sold ? (l.sold ? (l.sold_at || nowT) : nowT) : null;
-          await store.update("listings", { id: l.id }, { sold: body.sold, sold_at: soldAt, updated_at: nowT });
+          const info = saleInfo(body, l.price, body.sold, l);
+          await store.update("listings", { id: l.id }, {
+            sold: body.sold, sold_at: soldAt, sold_price: info.sold_price, sale_result: info.sale_result, updated_at: nowT,
+          });
         }
+      }
+      if (!found.seed) {
+        // حالة البيع/البيع للإعلانات الحقيقية متخزنة في جدول listings نفسه، مش في moderation
+        modSold = null; modSoldAt = null; modSoldPrice = null; modSaleResult = null;
       }
       await store.upsert("moderation", {
         listing_id: params.id,
@@ -357,6 +434,8 @@ module.exports = function features(h) {
         verified: "verified" in patch ? patch.verified : cur.verified ?? null,
         sold: modSold,
         sold_at: modSoldAt,
+        sold_price: modSoldPrice,
+        sale_result: modSaleResult,
       });
       if (!found.seed) {
         const l = found.listing;
@@ -469,6 +548,7 @@ module.exports = function features(h) {
 
     async "GET /api/dashboard"({ req, store }) {
       const me = await requireUser(req, store);
+      await purgeExpiredSold(store);
       const [mine, sellerChats] = await Promise.all([
         store.find("listings", { owner_id: me.id }),
         store.find("conversations", { seller_id: me.id }),

@@ -10,7 +10,7 @@
 
   const state = {
     purpose: "", type: "", budget: "", shape: null, tool: null, activeId: focusId || null,
-    services: new Set(Object.keys(SERVICE_TYPES)),
+    services: new Set(typeof DEFAULT_SERVICE_TYPES !== "undefined" ? DEFAULT_SERVICE_TYPES : Object.keys(SERVICE_TYPES)),
   };
   let map = null;
   let drawing = null;
@@ -130,7 +130,7 @@
             <strong>${esc(loc(r.l.title))}</strong>
             <small>${esc(cityName(r.l.city))} · ${esc(fmtPrice(r.l.price))}${r.l.purpose === "rent" ? ` ${esc(t("per_month"))}` : ""}</small>
           </span>
-          <span class="best-score" title="${esc(t("services_score_n", { n: fmtNum(r.service) }))}">${fmtNum(r.service)}</span>
+          <span class="best-score" title="${esc(t("services_score_n", { n: fmtNum(r.service) }))}">${fmtNum(r.service)}<small class="score-pct">${fmtNum(r.service)}%</small></span>
         </button>`).join("")}</div>`;
   }
 
@@ -172,8 +172,11 @@
     $("results").innerHTML = list.length ? list.map((l) => {
       const coords = listingCoords(l);
       const rank = ranks[l.id];
-      const services = coords ? ServiceInsights.nearestServices(coords) : [];
-      const svcHTML = services.map((x) => x.km == null ? "" :
+      const services = coords ? ServiceInsights.nearestServices(coords)
+        .filter((x) => x.km != null)
+        .sort((a, b) => a.km - b.km)
+        .slice(0, 5) : [];
+      const svcHTML = services.map((x) =>
         `<span class="map-svc ${x.type}" title="${esc(`${serviceTypeName(x.type)}: ${loc(x.poi.name)} — ${ServiceInsights.formatDistance(x.km)}`)}">
           ${ICONS[x.type] || ICONS.pin}<b>${esc(ServiceInsights.formatDistance(x.km))}</b>
         </span>`).join("");

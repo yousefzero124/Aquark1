@@ -25,39 +25,139 @@ const MAP_CENTER = [31.2530, 32.2980];
 const MAP_ZOOM = 13;
 
 const SERVICE_TYPES = {
-  hospital:   { ar: "مستشفيات", en: "Hospitals", icon: "hospital", color: "#FF6B6B" },
+  hospital:   { ar: "مستشفيات وعيادات", en: "Hospitals & clinics", icon: "hospital", color: "#FF6B6B" },
+  pharmacy:   { ar: "صيدليات", en: "Pharmacies", icon: "pill", color: "#34D399" },
   school:     { ar: "مدارس", en: "Schools", icon: "school", color: "#7CC4FF" },
-  university: { ar: "جامعات", en: "Universities", icon: "graduation-cap", color: "#B79CFF" },
-  restaurant: { ar: "مطاعم", en: "Restaurants", icon: "utensils", color: "#FFA94D" },
-  highway:    { ar: "طرق سريعة", en: "Highways", icon: "route", color: "#5ED6B0" },
+  university: { ar: "جامعات وكليات", en: "Universities & colleges", icon: "graduation-cap", color: "#B79CFF" },
+  restaurant: { ar: "مطاعم وكافيهات", en: "Restaurants & cafés", icon: "utensils", color: "#FFA94D" },
+  hotel:      { ar: "فنادق ونُزل", en: "Hotels & hostels", icon: "hotel", color: "#F472B6" },
+  park:       { ar: "ترفيه ومعالم", en: "Leisure & landmarks", icon: "trees", color: "#A3E635" },
+  market:     { ar: "أسواق ومحلات", en: "Markets & shops", icon: "shopping-basket", color: "#FACC15" },
+  worship:    { ar: "مساجد وكنائس", en: "Mosques & churches", icon: "church", color: "#22D3EE" },
+  public:     { ar: "مصالح ومواصلات", en: "Public services & transit", icon: "landmark", color: "#94A3B8" },
 };
+// الخدمات اللي بتظهر افتراضيًا على الخريطة (الباقي يتفعّل من الأزرار)
+const DEFAULT_SERVICE_TYPES = ["hospital", "pharmacy", "school", "university", "park"];
 
+// خدمات حقيقية من بيانات OpenStreetMap المصدَّرة (export.geojson) لبورسعيد وبورفؤاد
 const SERVICE_POIS = [
-  { id: "h1", type: "hospital", name: { ar: "مستشفى بورسعيد العام", en: "Port Said General Hospital" }, lat: 31.2608, lng: 32.3038 },
-  { id: "h2", type: "hospital", name: { ar: "مستشفى السلام", en: "Al Salam Hospital" }, lat: 31.2536, lng: 32.2892 },
-  { id: "h3", type: "hospital", name: { ar: "مستشفى بورفؤاد المركزي", en: "Port Fouad Central Hospital" }, lat: 31.2468, lng: 32.3215 },
-  { id: "h4", type: "hospital", name: { ar: "مستشفى النصر التخصصي", en: "El Nasr Specialized Hospital" }, lat: 31.2480, lng: 32.2795 },
-  { id: "h5", type: "hospital", name: { ar: "مستشفى الأميري", en: "El Amiri Hospital" }, lat: 31.2565, lng: 32.2960 },
-  { id: "sc1", type: "school", name: { ar: "مدرسة بورسعيد الثانوية", en: "Port Said Secondary School" }, lat: 31.2582, lng: 32.3025 },
-  { id: "sc2", type: "school", name: { ar: "مدرسة النصر الرسمية للغات", en: "El Nasr Official Language School" }, lat: 31.2648, lng: 32.2995 },
-  { id: "sc3", type: "school", name: { ar: "مدرسة الزهور للغات", en: "Zohour Language School" }, lat: 31.2460, lng: 32.2805 },
-  { id: "sc4", type: "school", name: { ar: "مدرسة المناخ الابتدائية", en: "Al Manakh Primary School" }, lat: 31.2522, lng: 32.2878 },
-  { id: "sc5", type: "school", name: { ar: "مدرسة بورفؤاد الثانوية", en: "Port Fouad Secondary School" }, lat: 31.2482, lng: 32.3238 },
-  { id: "sc6", type: "school", name: { ar: "مدرسة السلام الابتدائية", en: "El Salam Primary School" }, lat: 31.2235, lng: 32.2920 },
-  { id: "u3", type: "university", name: { ar: "كلية التجارة", en: "Faculty of Commerce" }, lat: 31.2495, lng: 32.2945 },
-  { id: "u4", type: "university", name: { ar: "كلية الطب", en: "Faculty of Medicine" }, lat: 31.2600, lng: 32.3050 },
-  { id: "u5", type: "university", name: { ar: "المعهد العالي للهندسة والتكنولوجيا", en: "Higher Technological Institute" }, lat: 31.2465, lng: 32.2830 },
-  { id: "r1", type: "restaurant", name: { ar: "مطعم البرج للأسماك", en: "El Borg Fish Restaurant" }, lat: 31.2628, lng: 32.3025 },
-  { id: "r2", type: "restaurant", name: { ar: "مطاعم الكورنيش للأسماك", en: "El Corniche Seafood" }, lat: 31.2670, lng: 32.3002 },
-  { id: "r3", type: "restaurant", name: { ar: "مشويات أبو أشرف", en: "Abu Ashraf Grill" }, lat: 31.2572, lng: 32.2960 },
-  { id: "r4", type: "restaurant", name: { ar: "مطعم المشربية", en: "Al Mashrabiya Restaurant" }, lat: 31.2525, lng: 32.2885 },
-  { id: "r5", type: "restaurant", name: { ar: "سوق السمك بورفؤاد", en: "Port Fouad Fish Market" }, lat: 31.2495, lng: 32.3228 },
-  { id: "r6", type: "restaurant", name: { ar: "كافيتريا النصر", en: "El Nasr Cafeteria" }, lat: 31.2408, lng: 32.2865 },
-  { id: "hw1", type: "highway", name: { ar: "الطريق الدائري", en: "Port Said Ring Road" }, lat: 31.2265, lng: 32.2925 },
-  { id: "hw2", type: "highway", name: { ar: "كورنيش بورسعيد", en: "Port Said Corniche" }, lat: 31.2668, lng: 32.3005 },
-  { id: "hw3", type: "highway", name: { ar: "محور 23 يوليو", en: "23rd of July Axis" }, lat: 31.2605, lng: 32.3078 },
-  { id: "hw4", type: "highway", name: { ar: "طريق بورسعيد دمياط", en: "Port Said–Damietta Road" }, lat: 31.2360, lng: 32.3185 },
-  { id: "hw6", type: "highway", name: { ar: "محور السلام", en: "El Salam Axis" }, lat: 31.2205, lng: 32.2870 },
+  { id: "osm_38", type: "hospital", name: { ar: "مركز السلام لجراحة العيون", en: "Al Salam Eye Surgery Center" }, lat: 31.26995, lng: 32.31505 },
+  { id: "osm_47", type: "hospital", name: { ar: "مستشفى بورفؤاد", en: "Port Fouad Hospital" }, lat: 31.24402, lng: 32.32027 },
+  { id: "osm_151", type: "hospital", name: { ar: "مستشفى النصر", en: "Al Nasr Hospital" }, lat: 31.26790, lng: 32.27768 },
+  { id: "osm_153", type: "hospital", name: { ar: "مستشفى آل سليمان", en: "Al Soliman Hospital" }, lat: 31.26951, lng: 32.29238 },
+  { id: "osm_168", type: "hospital", name: { ar: "مستشفى بورسعيد للصحة النفسية وعلاج الإدمان", en: "Port Said Hospital for Mental Health & Addiction" }, lat: 31.25131, lng: 32.26193 },
+  { id: "osm_62", type: "pharmacy", name: { ar: "صيدلية الجلاء بورسعيد", en: "Alglaa Pharmacy Port Said" }, lat: 31.26753, lng: 32.27034 },
+  { id: "osm_74", type: "pharmacy", name: { ar: "صيدلية أبو الغيط", en: "Abou El Ghait Pharmacy" }, lat: 31.26509, lng: 32.30155 },
+  { id: "osm_123", type: "pharmacy", name: { ar: "صيدلية الطحان", en: "Al Tahan Pharmacy" }, lat: 31.26642, lng: 32.28844 },
+  { id: "osm_140", type: "pharmacy", name: { ar: "صيدلية أنصار السنة المحمدية", en: "Ansar Al Sunnah Pharmacy" }, lat: 31.26342, lng: 32.29071 },
+  { id: "osm_144", type: "pharmacy", name: { ar: "محمد وأحمد", en: "Mohamed & Ahmed Pharmacy" }, lat: 31.26272, lng: 32.26822 },
+  { id: "osm_167", type: "pharmacy", name: { ar: "صيدلية حفيلة", en: "Hafila Pharmacy" }, lat: 31.25936, lng: 32.27608 },
+  { id: "osm_171", type: "pharmacy", name: { ar: "صيدلية الطرشوبي", en: "Al Tarshoubi Pharmacy" }, lat: 31.26546, lng: 32.31373 },
+  { id: "osm_172", type: "pharmacy", name: { ar: "الطرشوبي", en: "Eltarshoubi Pharmacy" }, lat: 31.27281, lng: 32.28608 },
+  { id: "osm_0", type: "school", name: { ar: "مدرسة الجلاء", en: "Al Jalaa School" }, lat: 31.26376, lng: 32.29081 },
+  { id: "osm_13", type: "school", name: { ar: "المدرسة اليابانية", en: "Japanese School" }, lat: 31.25204, lng: 32.28396 },
+  { id: "osm_20", type: "school", name: { ar: "مدرسة الزهور للتكنولوجيا التطبيقية", en: "Zohr Applied Technology School" }, lat: 31.25863, lng: 32.28019 },
+  { id: "osm_24", type: "school", name: { ar: "مدرسة الزهراء", en: "Al Zahraa School" }, lat: 31.26412, lng: 32.28954 },
+  { id: "osm_28", type: "school", name: { ar: "مدرسة عفت الواهيبي", en: "Effat Al Wahebi School" }, lat: 31.26620, lng: 32.28965 },
+  { id: "osm_29", type: "school", name: { ar: "بورسعيد الثانوية العسكرية", en: "Port Said Military Secondary School" }, lat: 31.26839, lng: 32.30205 },
+  { id: "osm_31", type: "school", name: { ar: "مدرسة الأزهر", en: "Al Azhar School" }, lat: 31.26258, lng: 32.28804 },
+  { id: "osm_100", type: "school", name: { ar: "مدرسة النيل الدولية", en: "Al Nile International School" }, lat: 31.25327, lng: 32.26990 },
+  { id: "osm_157", type: "school", name: { ar: "مدارس البنات الإعدادية", en: "Preparatory Girls' Schools" }, lat: 31.24051, lng: 32.32197 },
+  { id: "osm_161", type: "school", name: { ar: "حضانة الفيروز", en: "Al Fayrouz Nursery" }, lat: 31.23961, lng: 32.32263 },
+  { id: "osm_163", type: "school", name: { ar: "معهد القابوطي الأزهري", en: "Al Qabuti Azhari Institute" }, lat: 31.24584, lng: 32.27685 },
+  { id: "osm_2", type: "university", name: { ar: "جامعة بورسعيد", en: "Port Said University" }, lat: 31.25850, lng: 32.27625 },
+  { id: "osm_21", type: "university", name: { ar: "جامعة بورسعيد - بورفؤاد", en: "Port Said University – Port Fouad" }, lat: 31.24661, lng: 32.31369 },
+  { id: "osm_166", type: "university", name: { ar: "كلية العلوم - جامعة بورسعيد", en: "Faculty of Science, Port Said University" }, lat: 31.25907, lng: 32.27596 },
+  { id: "osm_174", type: "university", name: { ar: "كلية التربية النوعية", en: "Faculty of Specific Education" }, lat: 31.27124, lng: 32.28871 },
+  { id: "osm_35", type: "restaurant", name: { ar: "Cecil", en: "Cecil" }, lat: 31.26102, lng: 32.30920 },
+  { id: "osm_44", type: "restaurant", name: { ar: "بيت بابا", en: "Bayt Baba" }, lat: 31.26186, lng: 32.29033 },
+  { id: "osm_46", type: "restaurant", name: { ar: "قهوة فوليه", en: "Fouliya Coffee" }, lat: 31.25950, lng: 32.29166 },
+  { id: "osm_51", type: "restaurant", name: { ar: "شاطئ البحر", en: "Sea Shore Bar" }, lat: 31.27299, lng: 32.29776 },
+  { id: "osm_52", type: "restaurant", name: { ar: "عصير الجيل الصاعد", en: "Al Jeel Al Saeed Juice" }, lat: 31.26790, lng: 32.29198 },
+  { id: "osm_56", type: "restaurant", name: { ar: "Gianola", en: "Gianola" }, lat: 31.26202, lng: 32.30990 },
+  { id: "osm_63", type: "restaurant", name: { ar: "Beetle Vintage", en: "Beetle Vintage" }, lat: 31.26553, lng: 32.30843 },
+  { id: "osm_68", type: "restaurant", name: { ar: "فيش فيش", en: "Fish Fish Seafood" }, lat: 31.27090, lng: 32.30657 },
+  { id: "osm_71", type: "restaurant", name: { ar: "أسماك محسن - فرع الزهور", en: "Mohsen Fish – Zohour Branch" }, lat: 31.27217, lng: 32.26534 },
+  { id: "osm_72", type: "restaurant", name: { ar: "مطعم شروق", en: "Shorouk Restaurant" }, lat: 31.26981, lng: 32.26485 },
+  { id: "osm_73", type: "restaurant", name: { ar: "Elite", en: "Elite" }, lat: 31.26305, lng: 32.31249 },
+  { id: "osm_75", type: "restaurant", name: { ar: "معصرة عجوة", en: "Ma'asarat Agwah" }, lat: 31.25359, lng: 32.26647 },
+  { id: "osm_78", type: "restaurant", name: { ar: "بيتزا بينو", en: "Pizza Pino" }, lat: 31.26655, lng: 32.31346 },
+  { id: "osm_82", type: "restaurant", name: { ar: "Porto Pizza", en: "Porto Pizza" }, lat: 31.26811, lng: 32.26693 },
+  { id: "osm_114", type: "restaurant", name: { ar: "دوناتس كافيه", en: "Donuts Coffee" }, lat: 31.26505, lng: 32.31435 },
+  { id: "osm_116", type: "restaurant", name: { ar: "سلورة", en: "Syrian Pastry Shop" }, lat: 31.26142, lng: 32.31168 },
+  { id: "osm_120", type: "restaurant", name: { ar: "أبو مؤمن", en: "Abo Mo'men" }, lat: 31.24569, lng: 32.32215 },
+  { id: "osm_122", type: "restaurant", name: { ar: "كافيه سنترال بيرك", en: "Central Perk Cafe" }, lat: 31.26684, lng: 32.31250 },
+  { id: "osm_145", type: "restaurant", name: { ar: "القمر السوري", en: "Al Qamar Al Souri" }, lat: 31.26071, lng: 32.26925 },
+  { id: "osm_148", type: "restaurant", name: { ar: "Beg pizza", en: "Beg pizza" }, lat: 31.26021, lng: 32.31049 },
+  { id: "osm_159", type: "restaurant", name: { ar: "قهوة الواحة", en: "Al Waha Coffee" }, lat: 31.23946, lng: 32.32308 },
+  { id: "osm_173", type: "restaurant", name: { ar: "Buffalo Burger - Portsaid", en: "Buffalo Burger - Portsaid" }, lat: 31.27095, lng: 32.30258 },
+  { id: "osm_5", type: "hotel", name: { ar: "فندق مصر", en: "Misr Hotel" }, lat: 31.27098, lng: 32.31527 },
+  { id: "osm_6", type: "hotel", name: { ar: "فندق هلنان بورسعيد", en: "Helnan Port Said Hotel" }, lat: 31.27228, lng: 32.31198 },
+  { id: "osm_9", type: "hotel", name: { ar: "ريستا هوستل", en: "Resta Hostel" }, lat: 31.26842, lng: 32.31673 },
+  { id: "osm_18", type: "hotel", name: { ar: "فندق ريفيرا", en: "Rivera Hotel" }, lat: 31.25969, lng: 32.30625 },
+  { id: "osm_41", type: "hotel", name: { ar: "طارق ابن زياد", en: "Tarek Ibn Ziad Hostel" }, lat: 31.25979, lng: 32.27470 },
+  { id: "osm_99", type: "hotel", name: { ar: "الإسراء", en: "Al Israa Hostel" }, lat: 31.23515, lng: 32.28850 },
+  { id: "osm_1", type: "park", name: { ar: "حديقة الأمل", en: "Al Amal Garden" }, lat: 31.27237, lng: 32.28671 },
+  { id: "osm_4", type: "park", name: { ar: "استاد النادي المصري", en: "Al Masry Club Stadium" }, lat: 31.27144, lng: 32.29161 },
+  { id: "osm_7", type: "park", name: { ar: "حديقة التاريخ", en: "History Garden" }, lat: 31.26567, lng: 32.31455 },
+  { id: "osm_10", type: "park", name: { ar: "نادي الرباط", en: "Al Rabat Club" }, lat: 31.26064, lng: 32.26935 },
+  { id: "osm_15", type: "park", name: { ar: "شاطئ الزعيم", en: "Al Zaeem Beach Resort" }, lat: 31.24188, lng: 32.33480 },
+  { id: "osm_22", type: "park", name: { ar: "البيت الإيطالي", en: "The Italian House" }, lat: 31.26518, lng: 32.31395 },
+  { id: "osm_34", type: "park", name: { ar: "حديقة المنشية", en: "Al Manshiya Park" }, lat: 31.26103, lng: 32.30699 },
+  { id: "osm_48", type: "park", name: { ar: "مركز شباب الزهور", en: "Al Zohour Youth Center" }, lat: 31.26221, lng: 32.27620 },
+  { id: "osm_70", type: "park", name: { ar: "متحف بورسعيد الحربي", en: "Port Said Military Museum" }, lat: 31.27012, lng: 32.30000 },
+  { id: "osm_77", type: "park", name: { ar: "قصر ثقافة بورسعيد", en: "Port Said Culture Palace" }, lat: 31.26238, lng: 32.28693 },
+  { id: "osm_83", type: "park", name: { ar: "ماستر جيم", en: "Master Gym" }, lat: 31.27408, lng: 32.27814 },
+  { id: "osm_156", type: "park", name: { ar: "نادي بورفؤاد", en: "Port Fouad Club" }, lat: 31.24855, lng: 32.31897 },
+  { id: "osm_16", type: "market", name: { ar: "Egypt Fish", en: "Egypt Fish" }, lat: 31.21107, lng: 32.29264 },
+  { id: "osm_23", type: "market", name: { ar: "جزارة بسام", en: "Bassam Butchery" }, lat: 31.26403, lng: 32.29096 },
+  { id: "osm_42", type: "market", name: { ar: "كنج مودرن للأثاث", en: "King Modern Furniture" }, lat: 31.26925, lng: 32.30740 },
+  { id: "osm_43", type: "market", name: { ar: "الفتح تكنولوجي", en: "El Fath Technology" }, lat: 31.26232, lng: 32.30854 },
+  { id: "osm_49", type: "market", name: { ar: "أوريجينال كمبيوتر", en: "Original Computer (A.O.C)" }, lat: 31.27159, lng: 32.26703 },
+  { id: "osm_55", type: "market", name: { ar: "Vodafone", en: "Vodafone" }, lat: 31.26872, lng: 32.31532 },
+  { id: "osm_58", type: "market", name: { ar: "محمد هند", en: "Mohamed Hind Auto Parts" }, lat: 31.26553, lng: 32.26379 },
+  { id: "osm_59", type: "market", name: { ar: "Lotus Garments", en: "Lotus Garments" }, lat: 31.24857, lng: 32.29740 },
+  { id: "osm_64", type: "market", name: { ar: "أحمد النجار", en: "Ahmed El Nagar" }, lat: 31.26816, lng: 32.30892 },
+  { id: "osm_66", type: "market", name: { ar: "دهب", en: "Dahab" }, lat: 31.26842, lng: 32.26177 },
+  { id: "osm_79", type: "market", name: { ar: "Diva Store", en: "Diva Store" }, lat: 31.26172, lng: 32.30849 },
+  { id: "osm_118", type: "market", name: { ar: "سوق السمك", en: "Fish Market" }, lat: 31.25778, lng: 32.29238 },
+  { id: "osm_119", type: "market", name: { ar: "مكانكو", en: "Makanko" }, lat: 31.25976, lng: 32.29141 },
+  { id: "osm_141", type: "market", name: { ar: "مكتبة الزهراء", en: "Al Zahraa Bookshop" }, lat: 31.26458, lng: 32.28998 },
+  { id: "osm_142", type: "market", name: { ar: "أكتف أبو علاء", en: "Active Abu Alaa" }, lat: 31.26486, lng: 32.28957 },
+  { id: "osm_152", type: "market", name: { ar: "سلسبيلا", en: "Salsabila" }, lat: 31.26885, lng: 32.29285 },
+  { id: "osm_164", type: "market", name: { ar: "سوق بورفؤاد الكبير", en: "Port Fouad Grand Market" }, lat: 31.24920, lng: 32.31641 },
+  { id: "osm_175", type: "market", name: { ar: "معرض طيبة للديكورات", en: "Taiba Decorations" }, lat: 31.26538, lng: 32.27708 },
+  { id: "osm_8", type: "worship", name: { ar: "مسجد لطفي شبارة", en: "Lotfy Shabara Mosque" }, lat: 31.26800, lng: 32.31012 },
+  { id: "osm_17", type: "worship", name: { ar: "مسجد السلام", en: "Al Salam Mosque" }, lat: 31.26947, lng: 32.31510 },
+  { id: "osm_26", type: "worship", name: { ar: "مسجد المهاجرين والأنصار", en: "Al Muhajireen wal Ansar Mosque" }, lat: 31.26279, lng: 32.28956 },
+  { id: "osm_37", type: "worship", name: { ar: "مسجد السلام", en: "Al Salam Mosque" }, lat: 31.27212, lng: 32.31713 },
+  { id: "osm_53", type: "worship", name: { ar: "مسجد التوفيقي", en: "Al Tawfiqi Mosque" }, lat: 31.26604, lng: 32.29828 },
+  { id: "osm_61", type: "worship", name: { ar: "مسجد الصديق بورسعيد", en: "Al Siddiq Mosque Port Said" }, lat: 31.26785, lng: 32.26920 },
+  { id: "osm_69", type: "worship", name: { ar: "كنيسة القديسة تريزا", en: "Saint Theresa Church" }, lat: 31.26730, lng: 32.30745 },
+  { id: "osm_115", type: "worship", name: { ar: "كاتدرائية مار مرقس القبطية", en: "Saint Mark Coptic Cathedral" }, lat: 31.23104, lng: 32.31883 },
+  { id: "osm_146", type: "worship", name: { ar: "مسجد الفرج", en: "Al Faraj Mosque" }, lat: 31.26186, lng: 32.26762 },
+  { id: "osm_147", type: "worship", name: { ar: "مسجد قباء", en: "Quba Mosque" }, lat: 31.26316, lng: 32.27064 },
+  { id: "osm_154", type: "worship", name: { ar: "مسجد الإمام الشافعي", en: "Imam Al Shafi'i Mosque" }, lat: 31.25477, lng: 32.26211 },
+  { id: "osm_155", type: "worship", name: { ar: "الجامع الكبير بورفؤاد", en: "Port Fouad Grand Mosque" }, lat: 31.24819, lng: 32.31694 },
+  { id: "osm_3", type: "public", name: { ar: "محطة تموين غاز طبيعي - غازتك", en: "Gas Tak Natural Gas Station" }, lat: 31.26348, lng: 32.29111 },
+  { id: "osm_11", type: "public", name: { ar: "نقطة إطفاء الضواحي", en: "El Dawahy Fire Station" }, lat: 31.24951, lng: 32.28163 },
+  { id: "osm_19", type: "public", name: { ar: "ميناء بورسعيد البري", en: "Port Said Landport" }, lat: 31.24787, lng: 32.26722 },
+  { id: "osm_27", type: "public", name: { ar: "مكتب بريد أبو الروس", en: "Abu El Roos Post Office" }, lat: 31.26569, lng: 32.28955 },
+  { id: "osm_36", type: "public", name: { ar: "بنزينة الوطنية", en: "Al Wataniya Gas Station" }, lat: 31.24728, lng: 32.29064 },
+  { id: "osm_39", type: "public", name: { ar: "نقابة المحامين ببورسعيد", en: "Port Said Bar Association" }, lat: 31.27054, lng: 32.30269 },
+  { id: "osm_40", type: "public", name: { ar: "محكمة بورسعيد", en: "Port Said Court" }, lat: 31.26622, lng: 32.30391 },
+  { id: "osm_50", type: "public", name: { ar: "بنك HSBC", en: "HSBC Bank" }, lat: 31.26348, lng: 32.31100 },
+  { id: "osm_54", type: "public", name: { ar: "بنك تنمية الصادرات - فرع بورسعيد", en: "Export Development Bank – Port Said" }, lat: 31.26923, lng: 32.30878 },
+  { id: "osm_57", type: "public", name: { ar: "موبيل", en: "Mobil" }, lat: 31.22473, lng: 32.29662 },
+  { id: "osm_81", type: "public", name: { ar: "البنك الأهلي", en: "Ahli Bank" }, lat: 31.26899, lng: 32.30895 },
+  { id: "osm_98", type: "public", name: { ar: "محطة قطار بورسعيد", en: "Port Said Railway Station" }, lat: 31.25982, lng: 32.30058 },
+  { id: "osm_117", type: "public", name: { ar: "موقف جوباص", en: "GoBus Mini Station" }, lat: 31.26031, lng: 32.29328 },
+  { id: "osm_149", type: "public", name: { ar: "سنترال عثمان", en: "Othman Telephone Exchange" }, lat: 31.26447, lng: 32.26941 },
+  { id: "osm_150", type: "public", name: { ar: "بنزينة الغاز", en: "Al Ghaz Gas Station" }, lat: 31.26812, lng: 32.27465 },
+  { id: "osm_158", type: "public", name: { ar: "بنزينة التفريعة", en: "Al Tafria Gas Station" }, lat: 31.24402, lng: 32.32666 },
+  { id: "osm_160", type: "public", name: { ar: "مساكن شباب الخريجين - بنك الإسكان", en: "Housing Bank – Graduates Branch" }, lat: 31.24618, lng: 32.27738 },
+  { id: "osm_162", type: "public", name: { ar: "قسم الضواحي", en: "El Dawahy Police Station" }, lat: 31.24995, lng: 32.28187 },
+  { id: "osm_165", type: "public", name: { ar: "محكمة بورفؤاد", en: "Port Fouad Court" }, lat: 31.25263, lng: 32.31571 },
 ];
 
 function serviceTypeName(type) { return SERVICE_TYPES[type] ? loc(SERVICE_TYPES[type]) : type; }
@@ -101,12 +201,18 @@ const ServiceInsights = {
   },
 };
 
-// الخدمات من Google Places لما يكون فيه Google Maps API key، ومن غيرها القايمة المحلية
+// الخدمات من Google Places لما يكون فيه Google Maps API key، ومن غيرها قايمة OSM المحلية
 const GOOGLE_SERVICE_TYPES = {
-  hospital: ["hospital"],
-  school: ["school"],
+  hospital: ["hospital", "doctor"],
+  pharmacy: ["pharmacy"],
+  school: ["school", "primary_school", "secondary_school"],
   university: ["university"],
-  restaurant: ["restaurant"],
+  restaurant: ["restaurant", "cafe", "bar"],
+  hotel: ["lodging"],
+  park: ["park", "stadium"],
+  market: ["supermarket", "shopping_mall"],
+  worship: ["mosque", "church"],
+  public: ["police", "fire_station", "post_office", "bank", "gas_station", "courthouse", "bus_station", "train_station"],
 };
 
 const ServiceData = {
@@ -180,7 +286,418 @@ const TYPES = {
   land:      { ar: "أرض", en: "Land" },
 };
 
-const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1000&q=70`;
+// Real photos of Port Said & Port Fouad from Wikimedia Commons (free licenses).
+// Attributes: caption (ar/en), photographer, license + license URL, and the Commons source page.
+// Shared by data.js (listing images) and main.js (gallery credit + card badge).
+const REAL_PHOTO_CREDITS = {
+  "assets/listings/pf-aerial-01.jpg": {
+    cap: { ar: "بورفؤاد من أعلى — الفيلات والأسقف الحمراء", en: "Port Fouad from above — villas and red roofs" },
+    by: "Mia", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad%2C_Bird_eye_view.jpg",
+  },
+  "assets/listings/pf-aerial-02.jpg": {
+    cap: { ar: "بيوت بورفؤاد ذات الأسقف الحمراء", en: "Port Fouad's red-roofed houses" },
+    by: "Karim Essm", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad%2CEgypt.jpg",
+  },
+  "assets/listings/pf-villa-01.jpg": {
+    cap: { ar: "فيلا بحديقة ونخيل في بورفؤاد", en: "Villa with a garden and palm in Port Fouad" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_13.jpg",
+  },
+  "assets/listings/pf-villa-02.jpg": {
+    cap: { ar: "فيلا قديمة بحديقة في بورفؤاد", en: "Old villa with a garden in Port Fouad" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_10.jpg",
+  },
+  "assets/listings/pf-plot-01.jpg": {
+    cap: { ar: "فيلا بجوار أرض فضاء في بورفؤاد", en: "Villa next to an open plot in Port Fouad" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_9.jpg",
+  },
+  "assets/listings/pf-street-01.jpg": {
+    cap: { ar: "شارع بمسجد في بورفؤاد", en: "Street with a mosque in Port Fouad" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_11.jpg",
+  },
+  "assets/listings/pf-street-02.jpg": {
+    cap: { ar: "شارع رئيسي في بورفؤاد", en: "Main street in Port Fouad" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_14.jpg",
+  },
+  "assets/listings/pf-street-03.jpg": {
+    cap: { ar: "طريق بورفؤاد بمحاذاة قناة السويس", en: "Port Fouad road along the Suez Canal" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_%2C_photo_by_Hatem_Moushir_4.jpg",
+  },
+  "assets/listings/pf-park-01.jpg": {
+    cap: { ar: "ممشى الحديقة في بورفؤاد", en: "Park promenade in Port Fouad" },
+    by: "Sasoabdou", license: "Public domain", licenseUrl: "https://creativecommons.org/publicdomain/mark/1.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ASasportfouad.JPG",
+  },
+  "assets/listings/pf-buildings-01.jpg": {
+    cap: { ar: "عمارات سكنية في بورفؤاد", en: "Apartment buildings in Port Fouad" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_Buildings.JPG",
+  },
+  "assets/listings/pf-shore-01.jpg": {
+    cap: { ar: "شاطئ بورفؤاد", en: "Port Fouad shore" },
+    by: "Minamorcose", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fouad_Shore.jpg",
+  },
+  "assets/listings/pf-canal-01.jpg": {
+    cap: { ar: "مياه قناة السويس من بورفؤاد", en: "Suez Canal waters from Port Fouad" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fuad%2C_Suez_Canal_002.JPG",
+  },
+  "assets/listings/pf-canal-02.jpg": {
+    cap: { ar: "المعدية على قناة السويس في بورفؤاد", en: "Ferry on the Suez Canal in Port Fouad" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fuad%2C_Suez_Canal_019.JPG",
+  },
+  "assets/listings/pf-corniche-01.jpg": {
+    cap: { ar: "ممشى قناة السويس في بورفؤاد", en: "Suez Canal promenade in Port Fouad" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Fuad%2C_Suez_Canal_001.JPG",
+  },
+  "assets/listings/pf-night-01.jpg": {
+    cap: { ar: "مشهد ليلي على قناة السويس في بورفؤاد", en: "Night view on the Suez Canal in Port Fouad" },
+    by: "Balou46", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AEG-Suezkanal-Port-Fuad.jpg",
+  },
+  "assets/listings/ps-villa-01.jpg": {
+    cap: { ar: "فيلا عصرية بحديقة في بورسعيد", en: "Modern villa with a garden in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_3.jpg",
+  },
+  "assets/listings/ps-street-01.jpg": {
+    cap: { ar: "وسط بورسعيد — شارع رئيسي", en: "Downtown Port Said — main street" },
+    by: "Vyacheslav Argenberg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said%2C_Egypt.jpg",
+  },
+  "assets/listings/ps-street-02.jpg": {
+    cap: { ar: "شارع في وسط بورسعيد", en: "Street in downtown Port Said" },
+    by: "Vyacheslav Argenberg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said%2C_Egypt%2C_Downtown.jpg",
+  },
+  "assets/listings/ps-street-03.jpg": {
+    cap: { ar: "شارع ببورسعيد", en: "Street in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_by_Hatem_Moushir_1.jpg",
+  },
+  "assets/listings/ps-street-04.jpg": {
+    cap: { ar: "عمارة سكنية ببورسعيد", en: "Residential building in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_by_Hatem_Moushir_2.jpg",
+  },
+  "assets/listings/ps-street-05.jpg": {
+    cap: { ar: "شارع بعمارات حديثة في بورسعيد", en: "Street with modern apartment blocks in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_10.jpg",
+  },
+  "assets/listings/ps-street-06.jpg": {
+    cap: { ar: "ميدان بعمارات سكنية في بورسعيد", en: "Square with residential blocks in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_11.jpg",
+  },
+  "assets/listings/ps-street-07.jpg": {
+    cap: { ar: "شارع سكني في بورسعيد", en: "Residential street in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_12.jpg",
+  },
+  "assets/listings/ps-street-08.jpg": {
+    cap: { ar: "شارع تجاري سكني في بورسعيد", en: "Commercial and residential street in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_25.jpg",
+  },
+  "assets/listings/ps-street-09.jpg": {
+    cap: { ar: "شارع بنخيل وعمارات في بورسعيد", en: "Palm-lined street with apartment blocks in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_29.jpg",
+  },
+  "assets/listings/ps-street-10.jpg": {
+    cap: { ar: "شارع سكني قديم في بورسعيد", en: "Old residential street in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_32.jpg",
+  },
+  "assets/listings/ps-manakh-01.jpg": {
+    cap: { ar: "عمارات حي المناخ", en: "Apartment blocks in Al Manakh" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AClear_View_For_Al_Manakh_Zone_Area_Buildings_In_Port_Said.JPG",
+  },
+  "assets/listings/ps-manakh-02.jpg": {
+    cap: { ar: "شارع حي المناخ", en: "Al Manakh street" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AAl_Manakh_Zone_Port_Said.JPG",
+  },
+  "assets/listings/ps-manakh-03.jpg": {
+    cap: { ar: "عمارات حي المناخ وقت الغروب", en: "Al Manakh buildings at dusk" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AAl_Manakh_Zone_Area_Buildings_In_Port_Said.JPG",
+  },
+  "assets/listings/ps-manakh-04.jpg": {
+    cap: { ar: "حي المناخ ليلاً", en: "Al Manakh at night" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AAl_Manakh_Zone_Area_Ninth_In_Port_Said_At_Night.JPG",
+  },
+  "assets/listings/ps-coastal-01.jpg": {
+    cap: { ar: "عمارات سكنية ببورسعيد", en: "Residential buildings in Port Said" },
+    by: "Elagamytarek", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ACoastal_camps_Towers_In_Port_Said.JPG",
+  },
+  "assets/listings/ps-heritage-01.jpg": {
+    cap: { ar: "عمارات شارع الثلاثيني", en: "El Thalateeny Street buildings" },
+    by: "Haytham ewila", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3A%D8%B9%D9%85%D8%A7%D8%B1%D8%A7%D8%AA_%D8%A8%D9%88%D8%B1%D8%B3%D8%B9%D9%8A%D8%AF_-_%D8%B4%D8%A7%D8%B1%D8%B9_%D8%A7%D9%84%D8%AB%D9%84%D8%A7%D8%AB%D9%8A%D9%86%D9%89_%D9%85%D9%86_%D8%A3%D9%85%D8%A7%D9%85_%D8%A7%D9%84%D9%83%D9%86%D9%8A%D8%B3%D8%A9_%D8%A7%D9%84%D9%8A%D9%88%D9%86%D8%A7%D9%86%D9%8A%D8%A9.jpg",
+  },
+  "assets/listings/ps-heritage-02.jpg": {
+    cap: { ar: "عمارة بشارع أوجيني وشربين", en: "Building on Eugenie and Sherbin streets" },
+    by: "Haytham ewila", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3A%D8%B9%D9%85%D8%A7%D8%B1%D8%A7%D8%AA_%D8%A8%D9%88%D8%B1%D8%B3%D8%B9%D9%8A%D8%AF_-_%D8%B4%D8%A7%D8%B1%D8%B9_%D8%A3%D9%88%D8%AC%D9%8A%D9%86%D9%89_%D9%88%D8%B4%D8%B1%D8%A8%D9%8A%D9%86.jpg",
+  },
+  "assets/listings/ps-heritage-03.jpg": {
+    cap: { ar: "بيت قديم بطابع مميز في بورسعيد", en: "A unique old house in Port Said" },
+    by: "TheEgyptian at English Wikipedia", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AA_unique_house_of_Port_Said.JPG",
+  },
+  "assets/listings/ps-corniche-01.jpg": {
+    cap: { ar: "عمارات على كورنيش بورسعيد", en: "Buildings on the Port Said Corniche" },
+    by: "patano", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ALe_costruzioni_sul_lungomare_-_panoramio.jpg",
+  },
+  "assets/listings/ps-sea-view-01.jpg": {
+    cap: { ar: "عمارات على شاطئ بورسعيد", en: "Apartment blocks along Port Said beach" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_100_(4).jpg",
+  },
+  "assets/listings/ps-residential-01.jpg": {
+    cap: { ar: "عمارة سكنية بجانب حديقة", en: "Apartment building next to a park" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_35.jpg",
+  },
+  "assets/listings/ps-residential-02.jpg": {
+    cap: { ar: "كورنيش بورسعيد", en: "Port Said Corniche" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_33.jpg",
+  },
+  "assets/listings/ps-beach-apts-01.jpg": {
+    cap: { ar: "عمارات على الشاطئ", en: "Beachfront apartment blocks" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_091.JPG",
+  },
+  "assets/listings/ps-beach-apts-02.jpg": {
+    cap: { ar: "عمارات الشاطئ في بورسعيد", en: "Port Said beachfront blocks" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_097.JPG",
+  },
+  "assets/listings/ps-beach-apts-03.jpg": {
+    cap: { ar: "عمارات مطلة على البحر", en: "Sea-facing apartment blocks" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_098.JPG",
+  },
+  "assets/listings/ps-beach-apts-04.jpg": {
+    cap: { ar: "عمارات سكنية على الشاطئ", en: "Residential blocks on the beach" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_101.JPG",
+  },
+  "assets/listings/ps-beach-apts-05.jpg": {
+    cap: { ar: "كورنيش الشاطئ", en: "Beachfront corniche" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_102.JPG",
+  },
+  "assets/listings/ps-beach-apts-06.jpg": {
+    cap: { ar: "عمارات الشاطئ", en: "Beachfront buildings" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_103.JPG",
+  },
+  "assets/listings/ps-classic-01.jpg": {
+    cap: { ar: "مبنى كلاسيكي في بورسعيد", en: "Classic building in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APorsaid_%2C_photo_by_Hatem_Moushir_12.jpg",
+  },
+  "assets/listings/ps-beach-01.jpg": {
+    cap: { ar: "شاطئ بورسعيد", en: "Beach at Port Said" },
+    by: "Thesixthscallywag", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_at_Port_Said.jpg",
+  },
+  "assets/listings/ps-beach-02.jpg": {
+    cap: { ar: "شمسية وكراسي على شاطئ بورسعيد", en: "Umbrella and chairs on Port Said beach" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_2.jpg",
+  },
+  "assets/listings/ps-beach-03.jpg": {
+    cap: { ar: "جلسات على شاطئ بورسعيد", en: "Seating canopies on Port Said beach" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_3.jpg",
+  },
+  "assets/listings/ps-beach-04.jpg": {
+    cap: { ar: "شاطئ بورسعيد", en: "Port Said beach" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_7.jpg",
+  },
+  "assets/listings/ps-beach-05.jpg": {
+    cap: { ar: "مظلات الشاطئ في بورسعيد", en: "Beach canopies in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_9.jpg",
+  },
+  "assets/listings/ps-beach-06.jpg": {
+    cap: { ar: "كراسي على رمال الشاطئ", en: "Chairs on the beach sand" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_8.jpg",
+  },
+  "assets/listings/ps-beach-07.jpg": {
+    cap: { ar: "مظلات شاطئ بورسعيد", en: "Port Said beach canopies" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_11.jpg",
+  },
+  "assets/listings/ps-beach-08.jpg": {
+    cap: { ar: "مظلات ملونة على الشاطئ", en: "Colourful canopies on the beach" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3ABeach_of_Port_Said_by_Hatem_Moushir_5.jpg",
+  },
+  "assets/listings/ps-land-01.jpg": {
+    cap: { ar: "أرض فضاء بقرب الشاطئ", en: "Open land near the beach" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_036.JPG",
+  },
+  "assets/listings/ps-land-02.jpg": {
+    cap: { ar: "أرض فضاء بنخيل قرب الشاطئ", en: "Open land with palms near the beach" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_001.JPG",
+  },
+  "assets/listings/ps-land-03.jpg": {
+    cap: { ar: "أرض فضاء على الشاطئ", en: "Open plot by the shore" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_029.JPG",
+  },
+  "assets/listings/ps-land-04.jpg": {
+    cap: { ar: "أرض فضاء بجوار طريق الشاطئ", en: "Open land next to the beach road" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_030.JPG",
+  },
+  "assets/listings/ps-land-05.jpg": {
+    cap: { ar: "أرض فضاء مقابل العمارات", en: "Open land facing apartment blocks" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_132.JPG",
+  },
+  "assets/listings/ps-land-06.jpg": {
+    cap: { ar: "أرض فضاء بجوار مبنى", en: "Open plot next to a building" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_112.JPG",
+  },
+  "assets/listings/ps-land-07.jpg": {
+    cap: { ar: "موقع بناء في بورسعيد", en: "Construction site in Port Said" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_115.JPG",
+  },
+  "assets/listings/ps-land-08.jpg": {
+    cap: { ar: "مبانٍ على أرض رملية", en: "Buildings on sandy ground" },
+    by: "لا روسا", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APortSaid_113.JPG",
+  },
+  "assets/listings/ps-office-01.jpg": {
+    cap: { ar: "مبنى تجاري حديث في بورسعيد", en: "Modern commercial building in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_13.jpg",
+  },
+  "assets/listings/ps-office-02.jpg": {
+    cap: { ar: "مبنى تجاري حديث — زاوية أخرى", en: "Modern commercial building — another angle" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_14.jpg",
+  },
+  "assets/listings/ps-office-03.jpg": {
+    cap: { ar: "مبنى إداري حديث في بورسعيد", en: "Modern administrative building in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APort_Said_%2C_photo_by_Hatem_Moushir_1.jpg",
+  },
+  "assets/listings/ps-office-04.jpg": {
+    cap: { ar: "مبنى ببهو أعمدة في وسط البلد", en: "Arcade building downtown" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AViews_from_Port_Said_by_Hatem_Moushir_11.jpg",
+  },
+  "assets/listings/ps-office-05.jpg": {
+    cap: { ar: "شارع تجاري في وسط بورسعيد", en: "Commercial street in downtown Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AViews_from_Port_Said_by_Hatem_Moushir_12.jpg",
+  },
+  "assets/listings/ps-office-06.jpg": {
+    cap: { ar: "شارع تجاري بوسط بورسعيد", en: "Commercial street in downtown Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3AViews_from_Port_Said_by_Hatem_Moushir_13.jpg",
+  },
+  "assets/listings/ps-office-07.jpg": {
+    cap: { ar: "سوق مغطى في بورسعيد", en: "Covered market in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APorsaid_%2C_photo_by_Hatem_Moushir_7.jpg",
+  },
+  "assets/listings/ps-office-08.jpg": {
+    cap: { ar: "ميدان تجاري في بورسعيد", en: "Commercial square in Port Said" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APorsaid_%2C_photo_by_Hatem_Moushir_9.jpg",
+  },
+  "assets/listings/ps-office-09.jpg": {
+    cap: { ar: "ميدان تجاري بعمارات", en: "Commercial square with buildings" },
+    by: "Hatem Moushir", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File%3APorsaid_%2C_photo_by_Hatem_Moushir_10.jpg",
+  },
+  "assets/listings/ps-sca-01.jpg": {
+    cap: { ar: "مبنى هيئة قناة السويس ببورسعيد", en: "Suez Canal Authority building in Port Said" },
+    by: "Vyacheslav Argenberg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File:Port_Said,_Egypt,_Suez_Canal_Authority.jpg",
+  },
+  "assets/listings/ps-sca-02.jpg": {
+    cap: { ar: "مبنى هيئة قناة السويس ونخيل", en: "Suez Canal Authority building and palm" },
+    by: "Vyacheslav Argenberg", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    page: "https://commons.wikimedia.org/wiki/File:Port_Said,_Egypt,_Suez_Canal_Authority_(SCA).jpg",
+  },
+  "assets/listings/ps-sca-03.jpg": {
+    cap: { ar: "مبنى هيئة قناة السويس من الماء", en: "Suez Canal Authority building from the water" },
+    by: "Abdelrhman 1990", license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/",
+    page: "https://commons.wikimedia.org/wiki/File:Building_of_Suez_Canal_Authority.jpg",
+  },
+};
+
+const listingPhoto = (file) => `assets/listings/${file}`;
+
+// Real-photo pools (Port Said & Port Fouad, Wikimedia Commons) per listing category.
+const PHOTO_POOLS = {
+  psApartment: [
+    "ps-street-01.jpg", "ps-street-02.jpg", "ps-street-03.jpg", "ps-street-04.jpg",
+    "ps-street-05.jpg", "ps-street-06.jpg", "ps-street-07.jpg", "ps-street-08.jpg",
+    "ps-street-09.jpg", "ps-street-10.jpg", "ps-manakh-01.jpg", "ps-manakh-02.jpg",
+    "ps-manakh-03.jpg", "ps-manakh-04.jpg", "ps-coastal-01.jpg", "ps-heritage-01.jpg",
+    "ps-heritage-02.jpg", "ps-heritage-03.jpg", "ps-corniche-01.jpg", "ps-sea-view-01.jpg",
+    "ps-residential-01.jpg", "ps-residential-02.jpg", "ps-classic-01.jpg",
+    "ps-beach-apts-01.jpg", "ps-beach-apts-02.jpg", "ps-beach-apts-03.jpg",
+    "ps-beach-apts-04.jpg", "ps-beach-apts-05.jpg", "ps-beach-apts-06.jpg",
+  ],
+  psVilla: [
+    "ps-villa-01.jpg", "ps-residential-01.jpg", "ps-street-09.jpg",
+    "ps-coastal-01.jpg", "ps-heritage-03.jpg", "ps-beach-apts-02.jpg",
+  ],
+  pfVilla: [
+    "pf-villa-01.jpg", "pf-villa-02.jpg", "pf-aerial-01.jpg",
+    "pf-aerial-02.jpg", "pf-plot-01.jpg", "pf-park-01.jpg",
+  ],
+  pfApartment: [
+    "pf-buildings-01.jpg", "pf-street-01.jpg", "pf-street-02.jpg", "pf-street-03.jpg",
+    "pf-corniche-01.jpg", "pf-night-01.jpg", "pf-canal-01.jpg",
+  ],
+  beach: [
+    "ps-beach-01.jpg", "ps-beach-02.jpg", "ps-beach-03.jpg", "ps-beach-04.jpg",
+    "ps-beach-05.jpg", "ps-beach-06.jpg", "ps-beach-07.jpg", "ps-beach-08.jpg",
+  ],
+  pfBeach: ["ps-beach-02.jpg", "ps-beach-03.jpg", "pf-shore-01.jpg", "pf-corniche-01.jpg", "pf-canal-02.jpg"],
+  land: [
+    "ps-land-01.jpg", "ps-land-02.jpg", "ps-land-03.jpg", "ps-land-04.jpg",
+    "ps-land-05.jpg", "ps-land-06.jpg", "ps-land-07.jpg", "ps-land-08.jpg",
+  ],
+  office: [
+    "ps-office-01.jpg", "ps-office-02.jpg", "ps-office-03.jpg", "ps-office-04.jpg",
+    "ps-office-05.jpg", "ps-office-06.jpg", "ps-office-07.jpg", "ps-office-08.jpg",
+    "ps-office-09.jpg", "ps-sca-01.jpg", "ps-sca-02.jpg", "ps-sca-03.jpg",
+  ],
+};
 
 const SEED_LISTINGS = [
   {
@@ -189,7 +706,7 @@ const SEED_LISTINGS = [
     address: { ar: "بورفؤاد، الحي الثاني", en: "Port Fouad, 2nd District" },
     price: 9500000, size: 380, beds: 5, baths: 4, yield: 6.0,
     lat: 31.2448, lng: 32.3248,
-    images: [img("1613490493576-7fde63acd811"), img("1600596542815-ffad4c1539a9"), img("1600210492486-724fe5c67fb0")],
+    images: [listingPhoto("pf-villa-01.jpg"), listingPhoto("pf-villa-02.jpg"), listingPhoto("pf-aerial-01.jpg")],
     desc: {
       ar: "فيلا مستقلة تشطيب سوبر لوكس، حديقة خاصة، دورين وروف، جراج، وقريبة من معدية بورفؤاد.",
       en: "Super-lux standalone villa with a private garden, two floors plus roof, garage, close to the Port Fouad ferry.",
@@ -202,7 +719,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي الشرق، كورنيش بورسعيد", en: "East District, Port Said Corniche" },
     price: 3200000, size: 150, beds: 3, baths: 2, yield: 7.2,
     lat: 31.2662, lng: 32.3012,
-    images: [img("1502672260266-1c1ef2d93688"), img("1522708323590-d24dbb6b0267")],
+    images: [listingPhoto("ps-sea-view-01.jpg"), listingPhoto("ps-beach-apts-01.jpg")],
     desc: {
       ar: "شقة دور سابع بأسانسير، تشطيب كامل، 3 غرف وريسبشن كبير وبلكونة على البحر مباشرة.",
       en: "Seventh-floor apartment with elevator, fully finished, 3 bedrooms, a large living room and a balcony right on the sea.",
@@ -215,7 +732,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي العرب، شارع محمد علي", en: "Arab District, Mohamed Ali St." },
     price: 9000, size: 120, beds: 2, baths: 1,
     lat: 31.2585, lng: 32.2978,
-    images: [img("1560448204-e02f11c3d0e2"), img("1600607687939-ce8a6c25118c")],
+    images: [listingPhoto("ps-street-08.jpg"), listingPhoto("ps-heritage-01.jpg")],
     desc: {
       ar: "شقة مفروشة بالكامل بفرش مودرن، تكييفات في كل الغرف، قريبة من المواصلات والخدمات.",
       en: "Fully furnished in a modern style, A/C in every room, close to transport and services.",
@@ -228,7 +745,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي الزهور، قرب نادي المريخ", en: "Zohour District, near El Marikh Club" },
     price: 4100000, size: 240, beds: 4, baths: 3, yield: 6.6,
     lat: 31.2478, lng: 32.2792,
-    images: [img("1600585154340-be6161a56a0c"), img("1600607687939-ce8a6c25118c")],
+    images: [listingPhoto("ps-residential-01.jpg"), listingPhoto("ps-street-05.jpg")],
     desc: {
       ar: "دوبلكس 4 غرف بروف خاص 70 متر، تشطيب الترا سوبر لوكس، في عمارة حديثة بأمن.",
       en: "4-bedroom duplex with a 70 m² private roof, ultra-lux finishing, in a modern building with security.",
@@ -241,7 +758,7 @@ const SEED_LISTINGS = [
     address: { ar: "بورفؤاد، شاطئ بورفؤاد", en: "Port Fouad, Port Fouad Beach" },
     price: 18000, size: 90, beds: 2, baths: 1,
     lat: 31.2507, lng: 32.3222,
-    images: [img("1512917774080-9991f1c4c750"), img("1600210492486-724fe5c67fb0")],
+    images: [listingPhoto("ps-beach-02.jpg"), listingPhoto("pf-shore-01.jpg")],
     desc: {
       ar: "شاليه قدام البحر مباشرة، جاردن صغيرة، متاح للإيجار الشهري في الصيف.",
       en: "Right in front of the sea with a small garden, available for monthly summer rental.",
@@ -254,7 +771,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي الشرق، شارع 23 يوليو", en: "East District, 23rd of July St." },
     price: 20000, size: 140, beds: 0, baths: 2,
     lat: 31.2612, lng: 32.3068,
-    images: [img("1497366216548-37526070297c")],
+    images: [listingPhoto("ps-office-01.jpg")],
     desc: {
       ar: "مكتب إداري متشطب بالكامل، تكييف، 3 غرف وريسبشن، في منطقة تجارية حيوية.",
       en: "Fully finished office with A/C, 3 rooms and a reception, in a busy commercial area.",
@@ -267,7 +784,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي المناخ، شارع الثلاثيني", en: "Manakh District, El Thalateeny St." },
     price: 1650000, size: 110, beds: 2, baths: 1, yield: 8.1,
     lat: 31.2528, lng: 32.2895,
-    images: [img("1545324418-cc1a3fa10c00"), img("1522708323590-d24dbb6b0267")],
+    images: [listingPhoto("ps-manakh-01.jpg"), listingPhoto("ps-street-10.jpg")],
     desc: {
       ar: "شقة غرفتين وصالة، دور تالت، قريبة من المدارس والأسواق، مناسبة للاستثمار.",
       en: "2-bedroom apartment on the third floor, near schools and markets, good for investment.",
@@ -280,7 +797,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي الجنوب، قرب الطريق الدائري", en: "South District, near the Ring Road" },
     price: 2400000, size: 400, beds: 0, baths: 0, yield: 9.0,
     lat: 31.2235, lng: 32.2940,
-    images: [img("1500382017468-9049fed747ef")],
+    images: [listingPhoto("ps-land-01.jpg")],
     desc: {
       ar: "أرض مباني مسجلة، تصلح لبناء عمارة سكنية، في منطقة بتتطور بسرعة.",
       en: "Registered building plot, suitable for a residential building, in a fast-growing area.",
@@ -293,7 +810,7 @@ const SEED_LISTINGS = [
     address: { ar: "حي الضواحي، قرب ستاد بورسعيد", en: "Dawahy District, near Port Said Stadium" },
     price: 30000, size: 300, beds: 4, baths: 3,
     lat: 31.2405, lng: 32.2868,
-    images: [img("1580587771525-78b9dba3b914"), img("1600596542815-ffad4c1539a9")],
+    images: [listingPhoto("ps-villa-01.jpg"), listingPhoto("ps-street-09.jpg")],
     desc: {
       ar: "فيلا 4 غرف بجاردن، هادية ومناسبة للعائلات، قريبة من الخدمات.",
       en: "4-bedroom villa with a garden, quiet and family-friendly, close to services.",
@@ -316,19 +833,7 @@ const SEED_LISTINGS = [
   const weighted = (obj) => { const total = Object.values(obj).reduce((a, b) => a + b, 0); let r = rnd() * total; for (const [k, w] of Object.entries(obj)) { r -= w; if (r <= 0) return k; } return Object.keys(obj)[0]; };
   const round = (v, step) => Math.round(v / step) * step;
 
-  const PH = {
-    villa: ["1613490493576-7fde63acd811", "1600596542815-ffad4c1539a9", "1580587771525-78b9dba3b914", "1564013799919-ab600027ffc6", "1570129477492-45c003edd2be", "1568605114967-8130f3a36994", "1600566753190-17f0baa2a6c3", "1600047509807-ba8f99d2cdde", "1605276374104-dee2a0ed3cd6", "1583608205776-bfd35f0d9f83", "1576941089067-2de3c901e126", "1416331108676-a22ccb276e35", "1628624747186-a941c476b7ef", "1600607688969-a5bfcd646154"],
-    ordinaryHomes: ["1494526585095-c41746248156", "1574362848149-11496d93a7c7", "1503387762-592deb58ef4e", "1487958449943-2429e8be8625"],
-    ordinaryBuildings: ["1460317442991-0ec209397118", "1515263487990-61b07816b324", "1503387762-592deb58ef4e", "1487958449943-2429e8be8625", "1494526585095-c41746248156"],
-    modern: ["1600585154340-be6161a56a0c", "1600573472550-8090b5e0745e", "1600585154526-990dced4db0d", "1600047509807-ba8f99d2cdde", "1600566753190-17f0baa2a6c3"],
-    pool: ["1512917774080-9991f1c4c750", "1613977257363-707ba9348227", "1566073771259-6a8506099945", "1571896349842-33c89424de2d", "1582268611958-ebfd161ef9cf"],
-    modest: ["1518005020951-eccb494ad742", "1486325212027-8081e485255e", "1586023492125-27b2c045efd7", "1554995207-c18c203602cb", "1560185007-cde436f6a4d0", "1560185893-a55cbc8c57e8", "1524758631624-e2822e304c36", "1493809842364-78817add7ffb", "1560448204-e02f11c3d0e2"],
-    interior: ["1502672260266-1c1ef2d93688", "1522708323590-d24dbb6b0267", "1560448204-e02f11c3d0e2", "1600607687939-ce8a6c25118c", "1545324418-cc1a3fa10c00", "1600210492486-724fe5c67fb0", "1493809842364-78817add7ffb", "1505691938895-1758d7feb511", "1524758631624-e2822e304c36", "1512918728675-ed5a9ecdebfd", "1554995207-c18c203602cb", "1586023492125-27b2c045efd7", "1560185007-cde436f6a4d0", "1560185893-a55cbc8c57e8", "1611892440504-42a792e24d32", "1600210491892-03d54c0aaf87", "1600566752355-35792bedcfea"],
-    office: ["1497366216548-37526070297c", "1497366811353-6870744d04b2", "1497215728101-856f4ea42174", "1504384308090-c894fdcc538d", "1462826303086-329426d1aef5", "1486406146926-c627a92ad1ab"],
-    land: ["1500382017468-9049fed747ef"],
-  };
   const usedPhotos = new Set();
-  const GALLERY = [...PH.modest, ...PH.interior];
   const takePhotos = (pool, n) => {
     const fresh = pool.filter((id) => !usedPhotos.has(id));
     const out = [];
@@ -337,28 +842,21 @@ const SEED_LISTINGS = [
     out.forEach((id) => usedPhotos.add(id));
     return out;
   };
-  const photos = (type, lux) => {
-    const set = {
-      apartment: () => {
-        const cover = takePhotos(lux ? [...PH.modern, ...PH.ordinaryHomes] : (rnd() < 0.45 ? PH.ordinaryBuildings : PH.modest), 1);
-        return [...cover, ...takePhotos(GALLERY, 2)];
-      },
-      villa: () => {
-        const cover = takePhotos(lux ? PH.pool : (rnd() < 0.5 ? PH.ordinaryHomes : PH.villa), 1);
-        return [...cover, ...takePhotos(rnd() < 0.5 ? GALLERY : PH.interior, 2)];
-      },
-      duplex: () => {
-        const cover = takePhotos(rnd() < 0.4 ? PH.ordinaryHomes : PH.modern, 1);
-        return [...cover, ...takePhotos(GALLERY, 2)];
-      },
-      chalet: () => [...takePhotos(rnd() < 0.35 ? PH.ordinaryBuildings : PH.pool, 1), ...takePhotos(GALLERY, 1)],
-      office: () => {
-        const cover = takePhotos(rnd() < 0.35 ? PH.ordinaryBuildings : PH.office, 1);
-        return [...cover, ...takePhotos(PH.office, 1)];
-      },
-      land: () => takePhotos(PH.land, 1),
-    }[type]();
-    return set.map(img);
+  const photos = (type, city) => {
+    const fouad = city === "portfouad";
+    const coverPool =
+      type === "land" ? (fouad ? ["pf-plot-01.jpg", ...PHOTO_POOLS.land] : PHOTO_POOLS.land) :
+      type === "office" ? PHOTO_POOLS.office :
+      type === "chalet" ? (fouad ? PHOTO_POOLS.pfBeach : PHOTO_POOLS.beach) :
+      type === "villa" || type === "duplex" ? (fouad ? PHOTO_POOLS.pfVilla : PHOTO_POOLS.psVilla) :
+      (fouad ? PHOTO_POOLS.pfApartment : PHOTO_POOLS.psApartment);
+    const galleryPool =
+      type === "land" ? PHOTO_POOLS.land :
+      type === "office" ? PHOTO_POOLS.office :
+      type === "chalet" ? (fouad ? [...PHOTO_POOLS.pfBeach, ...PHOTO_POOLS.beach] : PHOTO_POOLS.beach) :
+      fouad ? [...PHOTO_POOLS.pfVilla, ...PHOTO_POOLS.pfApartment] : PHOTO_POOLS.psApartment;
+    const extras = type === "land" ? 1 : int(1, 2);
+    return [...takePhotos(coverPool, 1), ...takePhotos(galleryPool, extras)].map(listingPhoto);
   };
 
   const AREA = {
@@ -412,7 +910,18 @@ const SEED_LISTINGS = [
   ];
   const TYPE_F = { apartment: 1, duplex: 1.05, villa: 1.1, chalet: 1.15, office: 1.3, land: 0.45 };
   const BASE_DAY = Date.UTC(2026, 10, 20);
-  const LIMIT = { east: { maxLat: 31.2655, maxLng: 32.3075 }, portfouad: { minLng: 32.3175, maxLat: 31.2535 } };
+  // حدود آمنة لكل حي: أي إحداثيات ديمو لازم تقع داخل الأرض وبعيدة عن خط الشاطئ
+  const LIMIT = {
+    east:      { minLat: 31.2598, maxLat: 31.2655, maxLng: 32.3075 },
+    portfouad: { minLng: 32.3175, maxLng: 32.3232, maxLat: 31.2524 },
+    arab:      { maxLng: 32.2975 },
+  };
+  // تصحيحات يدوية لإعلانات كانت إحداثياتها في المية أو على حافة الشاطئ
+  const PIN_FIX = {
+    g16: { lat: 31.2560, lng: 32.2940 }, // حي العرب
+    g32: { lat: 31.2484, lng: 32.3220 }, // بورفؤاد - داخل الكتلة السكنية
+    g38: { lat: 31.2500, lng: 32.3232 }, // بورفؤاد - بدل ما كانت في البحر
+  };
 
   const ctxList = [];
   PLAN.forEach(([type, purpose, count]) => { for (let i = 0; i < count; i++) ctxList.push({ type, purpose }); });
@@ -528,6 +1037,8 @@ const SEED_LISTINGS = [
 
     const [cLat, cLng] = CITY_CENTERS[city];
     const day = new Date(BASE_DAY - int(0, 120) * 864e5).toISOString().slice(0, 10);
+    const lim = LIMIT[city] || {};
+    const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
     const listing = {
       id: `g${i + 1}`, purpose, type, city,
@@ -535,14 +1046,15 @@ const SEED_LISTINGS = [
       title,
       address: { ar: `${distAr}، ${spotAr}`, en: `${distEn}, ${spotEn}` },
       price, size, beds, baths,
-      lat: Math.round(Math.min(cLat + (rnd() - 0.5) * 0.009, LIMIT[city]?.maxLat ?? 90) * 1e4) / 1e4,
-      lng: Math.round(Math.min(Math.max(cLng + (rnd() - 0.5) * 0.011, LIMIT[city]?.minLng ?? -180), LIMIT[city]?.maxLng ?? 180) * 1e4) / 1e4,
-      images: photos(type, !!(finish && (finish.f >= 1.12 || seaView))),
+      lat: Math.round(clamp(cLat + (rnd() - 0.5) * 0.009, lim.minLat ?? -90, lim.maxLat ?? 90) * 1e4) / 1e4,
+      lng: Math.round(clamp(cLng + (rnd() - 0.5) * 0.011, lim.minLng ?? -180, lim.maxLng ?? 180) * 1e4) / 1e4,
+      images: photos(type, city),
       desc: D[type](),
       owner: pick(OWNERS),
       phone: `010000${String(100 + i).padStart(5, "0")}`,
       createdAt: day,
     };
+    if (PIN_FIX[listing.id]) Object.assign(listing, PIN_FIX[listing.id]);
     if (rnd() < 0.4) listing.verified = true;
     if (yieldPct !== undefined) listing.yield = yieldPct;
     SEED_LISTINGS.push(listing);
@@ -567,52 +1079,84 @@ const SEED_LISTINGS = [
     office: ["unfinished-office"],
   };
   const FIXED = { s1: "lythwood-lounge", s2: "relax-inn-seaview-suite", s3: "hotel-room", s4: "wooden-lounge", s5: "relax-inn-seaview-suite", s6: "unfinished-office", s7: "small-empty-house", s9: "entrance-hall" };
-  const TODAY = Date.UTC(2026, 11, 15);
+  const NOW = Date.now();
   const DAY = 864e5;
-  const roundP = (v, purpose) => (purpose === "rent" ? Math.round(v / 500) * 500 : Math.round(v / (v > 5e6 ? 50000 : 10000)) * (v > 5e6 ? 50000 : 10000));
+  // أسعار البيع/الإيجار بتتقرب لأقرب 100 جنيه للإيجار و10 آلاف/50 ألف للبيع
+  const roundP = (v, purpose) => (purpose === "rent"
+    ? Math.max(100, Math.round(v / 100) * 100)
+    : Math.round(v / (v > 5e6 ? 50000 : 10000)) * (v > 5e6 ? 50000 : 10000));
 
   SEED_LISTINGS.forEach((l) => {
     if (FIXED[l.id]) l.pano = P(FIXED[l.id]);
     else if (PANOS[l.type] && rnd() < 0.45) l.pano = P(pick(PANOS[l.type]));
 
     const listed = new Date(`${l.createdAt}T10:00:00Z`).getTime();
-    const start = listed - Math.floor(rnd() * 300) * DAY;
-    const changes = Math.floor(rnd() * 5);
-    const points = [{ at: start, price: l.price }];
-    let price = l.price;
-    const back = [];
-    const cityBias = { east: 0.35, portfouad: 0.3, arab: 0.12, zohour: -0.08, manakh: -0.12, dawahy: -0.16, west: -0.18, south: -0.2 }[l.city] || 0;
-    const upChance = Math.max(0.12, Math.min(0.78, 0.35 + cityBias));
-    const step = l.purpose === "rent" ? 500 : 10000;
-    for (let i = 0; i < changes; i++) {
-      const r = rnd() < upChance ? 0.025 + rnd() * 0.055 : -(0.02 + rnd() * 0.06);
-      const prev = roundP(price / (1 + r), l.purpose);
-      let next = prev === price ? price + (r > 0 ? -1 : 1) * step : prev;
-      price = Math.max(step, next);
-      back.push(price);
-    }
-    if (changes) {
-      const span = Math.max(DAY * 20, TODAY - start - DAY * 3);
-      const times = Array.from({ length: changes }, () => start + DAY * 10 + Math.floor(rnd() * (span - DAY * 10)))
-        .sort((a, b) => a - b);
-      const seq = [...back].reverse();
-      points.length = 0;
-      points.push({ at: start, price: seq[0] });
-      for (let i = 1; i < seq.length; i++) points.push({ at: times[i - 1], price: seq[i] });
-      points.push({ at: times[changes - 1], price: l.price });
-    }
-    l.priceHistory = points.map((p) => ({ price: p.price, at: new Date(p.at).toISOString() }));
+    const ageDays = Math.max(0, Math.floor((NOW - listed) / DAY));
+    const step = l.purpose === "rent" ? 100 : 10000;
 
+    // حالة البيع: نسبة واقعية من إعلانات الديمو اتباعت خلال آخر أيام قليلة
+    // (عشان نافذة الحذف التلقائي بعد 7 أيام تفضل منطقية في كل زيارة)
     if (typeof l.sold !== "boolean") {
-      const ageDays = Math.max(0, Math.floor((TODAY - listed) / DAY));
       const chance = l.purpose === "rent" ? 0.1 : 0.22;
       l.sold = ageDays >= 8 && rnd() < chance;
-      if (l.sold) {
-        const after = 4 + Math.floor(rnd() * Math.max(1, ageDays - 4));
-        l.soldAt = new Date(listed + Math.min(after, ageDays) * DAY).toISOString().slice(0, 10);
-      } else {
-        l.soldAt = null;
-      }
     }
+    let soldMs = null;
+    if (l.sold) {
+      soldMs = Math.max(listed + DAY, NOW - (1 + Math.floor(rnd() * 5)) * DAY);
+      l.soldAt = new Date(soldMs).toISOString();
+      const roll = rnd();
+      const result = roll < 0.42 ? "same" : roll < 0.72 ? "higher" : "lower";
+      let soldPrice = l.price;
+      if (result === "higher") {
+        soldPrice = roundP(l.price * (1.02 + rnd() * 0.06), l.purpose);
+        if (soldPrice <= l.price) soldPrice = roundP(l.price + step, l.purpose);
+        if (soldPrice <= l.price) soldPrice = l.price + step;
+      } else if (result === "lower") {
+        soldPrice = Math.max(step, roundP(l.price * (0.93 + rnd() * 0.05), l.purpose));
+        if (soldPrice >= l.price) soldPrice = Math.max(step, l.price - step);
+        if (soldPrice >= l.price) soldPrice = Math.max(1, Math.floor(l.price / 2));
+      }
+      l.saleResult = result;
+      l.soldPrice = soldPrice;
+    } else {
+      l.soldAt = null;
+      l.saleResult = null;
+      l.soldPrice = null;
+    }
+
+    // تاريخ السعر: كل عقار له اتجاه سعري خاص بيه (صاعد أو هابط) + تقلبات واقعية،
+    // بيبدأ من سعر أول عرض وينتهي عند السعر الحالي للإعلان.
+    const changes = Math.floor(rnd() * 5);
+    if (!changes) {
+      l.priceHistory = [{ price: l.price, at: new Date(listed).toISOString() }];
+      return;
+    }
+    const trend = (rnd() - 0.5) * 0.085;
+    const ratios = Array.from({ length: changes }, (_, k) => {
+      let r = trend + (rnd() - 0.5) * 0.06;
+      r = Math.max(-0.08, Math.min(0.08, r));
+      if (Math.abs(r) < 0.012) r = (k % 2 ? -1 : 1) * 0.018;
+      return r;
+    });
+    let cur = l.price;
+    const back = [];
+    for (let i = changes - 1; i >= 0; i--) {
+      const r = ratios[i];
+      let prev = roundP(cur / (1 + r), l.purpose);
+      if (prev === cur) prev = cur + (r > 0 ? -1 : 1) * step;
+      if (prev < step) prev = step;
+      if (prev === cur) prev = cur + step;
+      back.push(prev);
+      cur = prev;
+    }
+    const seq = [...back].reverse().concat(l.price);
+    const endLimit = Math.max(listed + DAY, (soldMs || NOW) - DAY);
+    const spanStart = listed + DAY;
+    const span = Math.max(60000, endLimit - spanStart);
+    const times = Array.from({ length: changes }, (_, k) => spanStart + ((k + 0.15 + rnd() * 0.7) / changes) * span);
+    l.priceHistory = seq.map((price, i) => ({
+      price,
+      at: new Date(i === 0 ? listed : times[i - 1]).toISOString(),
+    }));
   });
 })();

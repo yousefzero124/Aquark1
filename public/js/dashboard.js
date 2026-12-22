@@ -151,7 +151,7 @@
         <section class="card dash-sec">
           <div class="dash-sec-head"><h2>${ICONS.chart}<span>${esc(t("chart_price_change"))}</span></h2></div>
           <p class="hint">${esc(t("chart_price_change_sub"))}</p>
-          ${Market.priceChangeChart(stats)}
+          ${Market.priceChangeChart(stats, list)}
         </section>
         <section class="card dash-sec">
           <div class="dash-sec-head"><h2>${ICONS.star}<span>${esc(t("best_districts_title"))}</span></h2></div>
@@ -226,7 +226,13 @@
       if (!l) return;
       soldBtn.disabled = true;
       try {
-        await Listings.setSold(l.id, !l.sold);
+        if (l.sold) {
+          await Listings.setSold(l.id, false);
+        } else {
+          const sale = await SoldPrompt.ask(l);
+          if (!sale) { soldBtn.disabled = false; return; }
+          await Listings.setSold(l.id, true, sale);
+        }
         toast(t("sold_updated"), "success");
       } catch (err) {
         soldBtn.disabled = false;

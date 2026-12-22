@@ -15,11 +15,12 @@ const TABLES = {
       beds: "INT", baths: "INT", description: "TEXT", phone: "TEXT", lat: "DOUBLE PRECISION", lng: "DOUBLE PRECISION",
       images: "INT", has_pano: "BOOLEAN", media_v: "TEXT", created_at: "TIMESTAMPTZ", updated_at: "TIMESTAMPTZ",
       video_url: "TEXT", sold: "BOOLEAN", sold_at: "TIMESTAMPTZ",
+      sold_price: "BIGINT", sale_result: "TEXT",
     },
   },
   listing_media: { pk: ["listing_id", "slot"], cols: { listing_id: "TEXT", slot: "TEXT", mime: "TEXT", data: "TEXT" } },
   price_history: { pk: ["id"], index: ["listing_id"], cols: { id: "TEXT", listing_id: "TEXT NOT NULL", price: "BIGINT NOT NULL", created_at: "TIMESTAMPTZ" } },
-  moderation: { pk: ["listing_id"], cols: { listing_id: "TEXT", hidden: "BOOLEAN", featured: "BOOLEAN", verified: "BOOLEAN", sold: "BOOLEAN", sold_at: "TIMESTAMPTZ" } },
+  moderation: { pk: ["listing_id"], cols: { listing_id: "TEXT", hidden: "BOOLEAN", featured: "BOOLEAN", verified: "BOOLEAN", sold: "BOOLEAN", sold_at: "TIMESTAMPTZ", sold_price: "BIGINT", sale_result: "TEXT" } },
   favorites: { pk: ["user_id", "listing_id"], index: ["listing_id"], cols: { user_id: "TEXT", listing_id: "TEXT", created_at: "TIMESTAMPTZ" } },
   notifications: {
     pk: ["id"], index: ["user_id"],
