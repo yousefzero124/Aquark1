@@ -86,23 +86,59 @@
     serviceLines = [];
   }
 
-  // خط مرسوم على الخريطة من العقار المحدد لأقرب خدمة من كل نوع + مسافة الطريق
+  // خطوط من العقار المحدد لأقرب خدمة من كل نوع — مسارات واقعية على الطرق (OSRM)
+  // بيظهر خط مستقيم مقفور مؤقتاً وبعدين يتبدأ بالمسار الفعلي لما يتوصّل
+  let lineToken = 0;
   function renderServiceLines() {
+    const token = ++lineToken;
     clearServiceLines();
     if (!map || !state.activeId) return;
     const l = Listings.get(state.activeId);
     const coords = l ? listingCoords(l) : null;
     if (!coords) return;
-    Object.keys(SERVICE_TYPES).forEach((type) => {
-      if (!state.services.has(type)) return;
-      const best = ServiceInsights.nearestService(coords, type);
-      if (!best) return;
-      const line = map.drawLine(coords, [best.poi.lat, best.poi.lng], {
-        color: SERVICE_TYPES[type].color,
-        label: ServiceInsights.formatDistance(best.km),
-      });
+
+    const targets = Object.keys(SERVICE_TYPES)
+      .filter((type) => state.services.has(type))
+      .map((type) => {
+        const best = ServiceInsights.nearestService(coords, type);
+        return best ? { type, poi: best.poi, km: best.km } : null;
+      })
+      .filter(Boolean);
+    if (!targets.length) return;
+
+    const draw = (item, route) => {
+      const color = SERVICE_TYPES[item.type].color;
+      const label = route
+        ? `${ServiceInsights.formatDistance(route.distanceKm)} · ${esc(t("route_minutes", { n: route.durationMin }))}`
+        : ServiceInsights.formatDistance(item.km);
+      const line = map.drawLine(
+        route ? route.path[0] : coords,
+        route ? route.path[route.path.length - 1] : [item.poi.lat, item.poi.lng],
+        { color, label, path: route ? route.path : null, dashed: !route }
+      );
       if (line) serviceLines.push(line);
-    });
+      return line;
+    };
+
+    const entries = targets.map((item) => ({ item, line: draw(item, null) }));
+
+    let i = 0;
+    const worker = async () => {
+      while (i < entries.length) {
+        if (token !== lineToken) return;
+        const entry = entries[i++];
+        const route = await RoutePlanner.between(coords, [entry.item.poi.lat, entry.item.poi.lng]);
+        if (token !== lineToken) return;
+        if (entry.line) {
+          entry.line.remove();
+          const k = serviceLines.indexOf(entry.line);
+          if (k > -1) serviceLines.splice(k, 1);
+        }
+        if (token !== lineToken) return;
+        entry.line = draw(entry.item, route);
+      }
+    };
+    Promise.all(Array.from({ length: Math.min(3, entries.length) }, worker));
   }
 
   function bestForList() {

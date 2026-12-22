@@ -162,21 +162,25 @@ const GeoMap = {
       },
       drawLine(from, to, opts = {}) {
         const color = opts.color || "#F5C518";
+        const path = opts.path && opts.path.length > 1 ? opts.path : [from, to];
+        const dashed = !!opts.dashed;
         const line = new google.maps.Polyline({
           map,
-          path: [{ lat: from[0], lng: from[1] }, { lat: to[0], lng: to[1] }],
-          strokeOpacity: 0,
+          path: path.map((p) => ({ lat: p[0], lng: p[1] })),
+          strokeColor: color,
+          strokeWeight: dashed ? 2 : 3,
+          strokeOpacity: dashed ? 0 : 0.9,
           clickable: false,
           zIndex: 5,
-          icons: [{
+          icons: dashed ? [{
             icon: { path: "M 0,-1 0,1", strokeColor: color, strokeOpacity: 0.9, scale: 3 },
             offset: "0",
             repeat: "16px",
-          }],
+          }] : undefined,
         });
         let label = null;
         if (opts.label) {
-          const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+          const mid = path[Math.floor(path.length / 2)];
           const el = document.createElement("span");
           el.className = "map-line-label";
           el.style.setProperty("--line-color", color);
@@ -239,12 +243,14 @@ const GeoMap = {
       },
       drawLine(from, to, opts = {}) {
         const color = opts.color || "#F5C518";
-        const line = L.polyline([from, to], {
-          color, weight: 2, opacity: 0.9, dashArray: "6 8", interactive: false,
+        const path = opts.path && opts.path.length > 1 ? opts.path : [from, to];
+        const dashed = !!opts.dashed;
+        const line = L.polyline(path, {
+          color, weight: dashed ? 2 : 3, opacity: 0.9, dashArray: dashed ? "6 8" : null, interactive: false,
         }).addTo(map);
         let label = null;
         if (opts.label) {
-          const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+          const mid = path[Math.floor(path.length / 2)];
           label = L.marker(mid, {
             interactive: false,
             icon: L.divIcon({
