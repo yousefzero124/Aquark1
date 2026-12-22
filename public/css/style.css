@@ -1592,6 +1592,7 @@ textarea.input { min-height: 120px; resize: vertical; }
   padding: 1px 7px;
   font: 700 10px/1.5 var(--font);
   white-space: nowrap;
+  unicode-bidi: plaintext; /* اتجاه النص حسب لغته: "931 متر - 12 دقيقة" يتقري صح */
   box-shadow: 0 2px 8px rgba(0,0,0,.3);
   pointer-events: none;
 }

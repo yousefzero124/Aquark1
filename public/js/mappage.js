@@ -109,7 +109,7 @@
     const draw = (item, route) => {
       const color = SERVICE_TYPES[item.type].color;
       const label = route
-        ? `${ServiceInsights.formatDistance(route.distanceKm)} · ${esc(t("route_minutes", { n: route.durationMin }))}`
+        ? `${ServiceInsights.formatDistance(route.distanceKm)} - ${esc(t("route_minutes", { n: route.durationMin }))}`
         : ServiceInsights.formatDistance(item.km);
       const line = map.drawLine(
         route ? route.path[0] : coords,
