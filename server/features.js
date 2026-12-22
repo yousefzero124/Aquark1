@@ -108,6 +108,33 @@ module.exports = function features(h) {
     if (b.lat != null && b.lng != null && lat > 31.0 && lat < 31.5 && lng > 32.0 && lng < 32.6) { out.lat = lat; out.lng = lng; }
     return out;
   }
+  // تعديلات الأدمن على إعلانات الديمو (s1… / g1…) — الديمو مش متخزن في جدول listings،
+  // فالتعديل بيتحفظ كـ JSON في صف الـ moderation ويُدمج مع الإعلان الأصلي عند العرض.
+  function cleanSeedEdits(v) {
+    if (v === null) return null;
+    if (!v || typeof v !== "object" || Array.isArray(v)) fail(400, "err_generic");
+    const out = {};
+    const text = (key, max) => {
+      if (v[key] == null) return;
+      const s = String(v[key]).trim();
+      if (s) out[key] = s.slice(0, max);
+    };
+    ["title_ar", "title_en"].forEach((k) => text(k, 90));
+    ["address_ar", "address_en"].forEach((k) => text(k, 120));
+    ["desc_ar", "desc_en"].forEach((k) => text(k, 1500));
+    if (v.price != null) out.price = int(v.price, 1, 1e10, "err_required");
+    if (v.size != null) out.size = int(v.size, 1, 100000, "err_required");
+    if (v.beds != null) out.beds = int(v.beds, 0, 20, "err_required");
+    if (v.baths != null) out.baths = int(v.baths, 0, 20, "err_required");
+    if (v.type != null) { if (!TYPES.includes(v.type)) fail(400, "err_required"); out.type = v.type; }
+    if (v.city != null) { if (!CITIES.includes(v.city)) fail(400, "err_required"); out.city = v.city; }
+    if (v.purpose != null) { if (!["sale", "rent"].includes(v.purpose)) fail(400, "err_required"); out.purpose = v.purpose; }
+    const phone = String(v.phone || "").replace(/[\s-]/g, "");
+    if (phone) { if (!/^\+?\d{8,14}$/.test(phone)) fail(400, "err_phone"); out.phone = phone; }
+    const lat = Number(v.lat); const lng = Number(v.lng);
+    if (v.lat != null && v.lng != null && lat > 31.0 && lat < 31.5 && lng > 32.0 && lng < 32.6) { out.lat = lat; out.lng = lng; }
+    return Object.keys(out).length ? out : null;
+  }
   // تفاصيل البيع: السعر النهائي ونتيجته مقارنة بالسعر المعلن (نفس السعر / أعلى / أقل)
   function saleInfo(body, price, sold, prev) {
     if (!sold) return { sold_price: null, sale_result: null };
@@ -278,6 +305,7 @@ module.exports = function features(h) {
         if (m.sold_at != null) x.soldAt = m.sold_at;
         if (m.sold_price != null) x.soldPrice = Number(m.sold_price);
         if (m.sale_result != null) x.saleResult = m.sale_result;
+        if (m.edits && typeof m.edits === "object") x.edits = m.edits;
         moderation[m.listing_id] = x;
       });
       const byListing = {};
@@ -401,7 +429,9 @@ module.exports = function features(h) {
       const patch = {};
       ["hidden", "featured", "verified"].forEach((k) => { if (typeof body[k] === "boolean") patch[k] = body[k]; });
       const hasSold = typeof body.sold === "boolean";
-      if (!Object.keys(patch).length && !hasSold) fail(400, "err_generic");
+      const hasEdits = body.edits !== undefined;
+      if (hasEdits && !found.seed) fail(400, "err_generic");
+      if (!Object.keys(patch).length && !hasSold && !hasEdits) fail(400, "err_generic");
       const nowT = now();
       let modSold = cur.sold ?? null;
       let modSoldAt = cur.sold_at ?? null;
@@ -427,6 +457,12 @@ module.exports = function features(h) {
         // حالة البيع/البيع للإعلانات الحقيقية متخزنة في جدول listings نفسه، مش في moderation
         modSold = null; modSoldAt = null; modSoldPrice = null; modSaleResult = null;
       }
+      let modEdits = cur.edits ?? null;
+      if (hasEdits) {
+        const clean = cleanSeedEdits(body.edits);
+        modEdits = body.edits === null ? null : { ...(modEdits || {}), ...(clean || {}) };
+        if (modEdits && !Object.keys(modEdits).length) modEdits = null;
+      }
       await store.upsert("moderation", {
         listing_id: params.id,
         hidden: "hidden" in patch ? patch.hidden : cur.hidden ?? null,
@@ -436,6 +472,7 @@ module.exports = function features(h) {
         sold_at: modSoldAt,
         sold_price: modSoldPrice,
         sale_result: modSaleResult,
+        edits: modEdits,
       });
       if (!found.seed) {
         const l = found.listing;

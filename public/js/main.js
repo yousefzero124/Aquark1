@@ -281,7 +281,7 @@ function hasPrefs(user) { return !!(user && user.prefs); }
 const POSTER_ROLES = ["broker", "investor", "admin"];
 function canPost(user) { return !!(user && POSTER_ROLES.includes(user.role)); }
 function canEditListing(l, user = Auth.current()) {
-  return !!(user && l && !Listings.isSeed(l.id) && (l.ownerId === user.id || user.role === "admin"));
+  return !!(user && l && (user.role === "admin" || (!Listings.isSeed(l.id) && l.ownerId === user.id)));
 }
 
 function canInvest(user = Auth.current()) { return !!(user && user.role === "investor"); }
@@ -403,6 +403,11 @@ const Moderation = {
   setHidden(id, on) { return this.set(id, { hidden: !!on }); },
   setFeatured(id, on) { return this.set(id, { featured: !!on }); },
   setVerified(id, on) { return this.set(id, { verified: !!on }); },
+  setEdits(id, edits) {
+    const cur = (this.map[id] && this.map[id].edits) || {};
+    const next = edits === null ? null : { ...cur, ...edits };
+    return this.set(id, { edits: next });
+  },
   setSold(id, on, sale) {
     const patch = { sold: !!on };
     if (on && sale) {
@@ -419,15 +424,36 @@ const Listings = {
   user() { return this.server; },
   _merged(l) {
     const m = Moderation.map[l.id];
-    if (!m || !("sold" in m)) return l;
-    const sold = !!m.sold;
-    return {
-      ...l,
-      sold,
-      soldAt: sold ? (m.soldAt || l.soldAt || null) : null,
-      soldPrice: sold ? (m.soldPrice != null ? Number(m.soldPrice) : null) : null,
-      saleResult: sold ? (m.saleResult || null) : null,
-    };
+    if (!m) return l;
+    const e = m.edits && typeof m.edits === "object" ? m.edits : null;
+    const hasSold = "sold" in m;
+    if (!e && !hasSold) return l;
+    const out = { ...l };
+    if (e) {
+      // تعديلات الأدمن على إعلان ديمو: بتتدمج مع البيانات الأصلية في data.js
+      const text = (base, ar, en) => {
+        const b = base && typeof base === "object" ? base : { ar: base || "", en: base || "" };
+        return { ar: ar || b.ar || "", en: en || b.en || "" };
+      };
+      if (e.title_ar || e.title_en) out.title = text(l.title, e.title_ar, e.title_en);
+      if (e.address_ar || e.address_en) out.address = text(l.address, e.address_ar, e.address_en);
+      if (e.desc_ar || e.desc_en) out.desc = text(l.desc, e.desc_ar, e.desc_en);
+      ["price", "size", "beds", "baths"].forEach((k) => { if (e[k] != null) out[k] = Number(e[k]); });
+      if (e.phone) out.phone = e.phone;
+      if (e.type) out.type = e.type;
+      if (e.city) out.city = e.city;
+      if (e.purpose) out.purpose = e.purpose;
+      if (e.lat != null && e.lng != null) { out.lat = Number(e.lat); out.lng = Number(e.lng); }
+      out.edited = true;
+    }
+    if (hasSold) {
+      const sold = !!m.sold;
+      out.sold = sold;
+      out.soldAt = sold ? (m.soldAt || l.soldAt || null) : null;
+      out.soldPrice = sold ? (m.soldPrice != null ? Number(m.soldPrice) : null) : null;
+      out.saleResult = sold ? (m.saleResult || null) : null;
+    }
+    return out;
   },
   everything() {
     const now = Date.now();

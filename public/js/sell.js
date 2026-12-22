@@ -268,11 +268,18 @@
   $("videoRemove").addEventListener("click", () => { video = null; renderVideo(); });
 
   let editing = null;
+  let editingSeed = false;
   async function initEdit() {
     let l = Listings.get(editId);
     if (!l && !Listings.isSeed(editId)) { await Listings.sync(); l = Listings.get(editId); }
-    if (!l || Listings.isSeed(editId)) {
-      toast(t(l ? "err_edit_demo" : "err_not_found"), "error");
+    if (!l) {
+      toast(t("err_not_found"), "error");
+      setTimeout(() => { location.href = back; }, 1200);
+      return;
+    }
+    const seed = Listings.isSeed(editId);
+    if (seed && user.role !== "admin") {
+      toast(t("err_edit_demo"), "error");
       setTimeout(() => { location.href = back; }, 1200);
       return;
     }
@@ -282,9 +289,10 @@
       return;
     }
     editing = l;
+    editingSeed = seed;
     document.title = `${t("brand")} | ${t("edit_listing")}`;
     $("sellTitle").textContent = t("edit_listing");
-    $("sellSub").textContent = t("edit_listing_sub");
+    $("sellSub").textContent = seed ? t("edit_seed_sub") : t("edit_listing_sub");
     $("submitBtn").textContent = t("save_listing");
     $("cancelEdit").href = back;
     $("cancelEdit").classList.remove("hidden");
@@ -305,6 +313,10 @@
     renderThumbs();
     if (l.pano) { pano = { src: l.pano, keep: true }; renderPano(); }
     if (l.video) { video = { value: "keep", preview: l.video }; renderVideo(); }
+    if (seed) {
+      // إعلان ديمو: الصور والبانوراما والفيديو جايين من ملفات الموقع ومش بيتعدلوا من هنا
+      ["sImages", "sPano", "sVideo"].forEach((id) => $(id).closest(".card").classList.add("hidden"));
+    }
     if (hasCoords(l)) picked = [l.lat, l.lng];
     aiRefresh();
     mapReady.then(() => { if (picked && pickerMap) { setPicked(picked); pickerMap.setView(picked, 16); } });
@@ -374,6 +386,36 @@
     const btn = $("submitBtn");
     btn.disabled = true;
     btn.textContent = t("publishing");
+    if (editing && editingSeed) {
+      const lang = Lang.get();
+      const edits = {};
+      const put = (k, val, orig) => { if (String(val ?? "") !== String(orig ?? "")) edits[k] = val; };
+      put(`title_${lang}`, $("sTitle").value.trim(), loc(editing.title));
+      put(`address_${lang}`, $("sAddress").value.trim(), loc(editing.address));
+      put(`desc_${lang}`, $("sDesc").value.trim(), loc(editing.desc));
+      put("price", Number($("sPrice").value), Number(editing.price));
+      put("size", Number($("sSize").value), Number(editing.size));
+      put("beds", Math.max(0, Number($("sBeds").value) || 0), Number(editing.beds || 0));
+      put("baths", Math.max(0, Number($("sBaths").value) || 0), Number(editing.baths || 0));
+      put("type", $("sType").value, editing.type);
+      put("city", $("sCity").value, editing.city);
+      put("purpose", purpose, editing.purpose);
+      put("phone", phone, editing.phone || "");
+      if (picked) { put("lat", picked[0], editing.lat); put("lng", picked[1], editing.lng); }
+      try {
+        if (Object.keys(edits).length) await Moderation.setEdits(editing.id, edits);
+        if (payload.sold !== !!editing.sold) {
+          await Moderation.setSold(editing.id, payload.sold, payload.sold ? { saleResult: payload.saleResult, soldPrice: payload.soldPrice } : null);
+        }
+        sessionStorage.setItem("aqarak_flash", t("listing_saved"));
+        location.href = back;
+      } catch (err) {
+        showErr(err.message);
+        btn.disabled = false;
+        btn.textContent = t("save_listing");
+      }
+      return;
+    }
     try {
       if (editing) await Listings.update(editing.id, payload);
       else await Listings.add(payload);
